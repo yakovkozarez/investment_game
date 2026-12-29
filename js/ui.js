@@ -77,10 +77,11 @@
     life: () => LU.life(),
     home() {
       const nw = E.netWorth(S), f = E.flows(S), p = E.parts(S), m = S.mon[0], inc = sum(m.in), out = sum(m.out), k = Math.max(inc, out, 1), inv = p.biz + p.stocks + p.crypto + p.realty + p.art + p.club + p.fund;
-      const list = [...D.RICH.map(r => ({ n: r[0], v: r[1] })), { n: 'Вы', v: nw, me: 1 }].sort((a, b) => b.v - a.v), me = list.findIndex(x => x.me), from = Math.max(0, Math.min(list.length - 5, me - 2)), goals = E.openGoals(S);
+      const list = [...D.RICH.map(r => ({ n: r[0], v: r[1] })), { n: 'Вы', v: nw, me: 1 }].sort((a, b) => b.v - a.v), me = list.findIndex(x => x.me), from = Math.max(0, Math.min(list.length - 5, me - 2)), goals = E.openGoals(S), CS = Object.keys(S.biz).filter(id => S.biz[id].cs);
       return `<header class="top"><h1 style="font-size:20px">Капитал</h1><button class="rd" ${act('sheet', { k: 'gear' })} aria-label="Настройки">${ic('gear')}</button></header>
         <section class="hero"><span class="dim">Ваш капитал</span><span class="big">${money(nw)}</span><span>${perDay(f.total)}</span></section>
         <div class="quick">${[['earn', 'Заработать', 'go', { id: 'earn' }], ['invest', 'Вложить', 'go', { id: 'invest' }], ['safe', 'Вклад', 'sheet', { k: 'dep' }], ['loan', 'Кредит', 'sheet', { k: 'loan' }]].map(([i, t, a, o]) => `<button ${act(a, o)}><span>${ic(i)}</span><span>${t}</span></button>`).join('')}</div>
+        ${CS.length ? card('Нужно ваше решение', `<div class="list">${CS.map(id => row(dot('biz', id), E.caseOf(S, id).t, E.by[id].n, '', '<span class="bad">выручка −25%</span>', act('sheet', { k: 'case', id }))).join('')}</div>`) : ''}
         ${card('Счета', `<div class="list">${row(dot('cash'), 'Карта', 'Свободные деньги', money(S.cash), '', act('go', { id: 'hist' }))}${row(dot('dep'), 'Вклад', `${pct(E.depRate(S), 0, 2)} за 30 дней`, money(S.dep), '', act('sheet', { k: 'dep' }))}${row(dot('stock', 'invest'), 'Вложения', 'Бизнес, дома, акции, искусство', money(inv), '', act('go', { id: 'invest' }))}${p.style ? row(dot('shop'), 'Вещи', E.statusRow(S)[1], money(p.style), '', act('go', { id: 'shop' })) : ''}${S.loan ? row(dot('loan'), 'Кредит', `${pct(E.loanRate(S), 0, 2)} за 30 дней`, `<span class="bad">${money(-S.loan)}</span>`, '', act('sheet', { k: 'loan' })) : ''}</div>`)}
         ${goals.length ? card('Цели', goals.map(goal).join('')) : ''}
         ${card('Куда вложить', (x => x[0].wait ? x.map(idea).join('') : `<div class="list">${x.map(idea).join('')}</div>`)(E.ideas(S)), more('Все варианты', 'go', { id: 'invest' }))}
@@ -121,7 +122,7 @@
     },
     biz() {
       const own = D.BIZ.filter(b => S.biz[b.id]), nxt = D.BIZ.filter(b => !S.biz[b.id]);
-      return top('Бизнес', 1) + (own.length ? card('Ваши', `<div class="list">${own.map(c => { const b = S.biz[c.id]; return row(dot('biz', c.id), c.n, `${b.n} ${word(b.n, c.unit)}, оценка ${loc(b.rating, 1)}`, money(E.bizValue(S, c.id)), perDay(E.bizFlow(S, c.id).profit), act('sheet', { k: 'biz', id: c.id })); }).join('')}</div>`) : '')
+      return top('Бизнес', 1) + (own.length ? card('Ваши', `<div class="list">${own.map(c => { const b = S.biz[c.id]; return row(dot('biz', c.id), c.n, b.cs ? `<span class="bad">${E.caseOf(S, c.id).t}</span>` : (b.ramp ?? 1) < .99 ? `Набирает клиентов: ${pct(b.ramp, 0, 0)}` : `${b.n} ${word(b.n, c.unit)}, оценка ${loc(b.rating, 1)}`, money(E.bizValue(S, c.id)), perDay(E.bizFlow(S, c.id).profit), act('sheet', { k: 'biz', id: c.id })); }).join('')}</div>`) : '')
         + (nxt.length ? card('Можно открыть', `<div class="list">${nxt.map(c => row(dot('biz', c.id), c.n, `Окупится за ${span(c.cost / c.p)}`, money(c.cost), perDay(c.p), act('sheet', { k: 'biz', id: c.id }), S.cash < c.cost)).join('')}</div>`) : '')
         + card('Выгодные пары', `<p class="sm dim">Владейте обоими, и они помогут друг другу.</p><div class="list">${D.LINKS.map(l => row(dot('biz', l.a), `${E.by[l.a].n} и ${E.by[l.b].n.toLowerCase()}`, l.t, E.linkOn(S, l) ? '<span class="good">Работает</span>' : '')).join('')}</div>`);
     },
@@ -142,17 +143,27 @@
   const T = {
     biz(id) {
       const c = E.by[id], b = S.biz[id];
-      if (!b) return [c.n, `<p>${c.about}</p><div class="facts">${fact('Открыть', money(c.cost))}${fact('Прибыль на старте', 'около ' + money(c.p) + ' в день')}${fact('Окупится за', span2(c.cost / c.p))}${fact('Зависит от экономики', c.beta < .6 ? 'слабо' : c.beta < 1.2 ? 'средне' : 'сильно')}</div>${btn('Открыть за ' + money(c.cost), 'open', { id }, S.cash >= c.cost, 'b full')}`];
+      if (!b) return [c.n, `<p>${c.about}</p><div class="facts">${fact('Открыть', money(c.cost))}${fact('Прибыль, когда раскрутится', 'около ' + money(c.p) + ' в день')}${fact('Окупится за', span2(c.cost / c.p))}${fact('Зависит от экономики', c.beta < .6 ? 'слабо' : c.beta < 1.2 ? 'средне' : 'сильно')}</div><p>Клиенты придут не сразу. Первые минуты бизнес работает в убыток, до ${money(c.p * .55)} в день, поэтому держите запас на карте.</p>${btn('Открыть за ' + money(c.cost), 'open', { id }, S.cash >= c.cost, 'b full')}`];
       const f = E.bizFlow(S, id), k = seg.grow === 'max' ? Math.max(1, E.growMax(S, id)) : seg.grow, g = E.growCost(S, id, k), ns = E.nextStep(b.n), tr = E.targetRate(b), free = c.ups.map((n, i) => [n, i]);
       return [c.n, `<div class="hero"><span class="big ${tone(f.profit)}">${money(f.profit, 1)}</span><span class="dim">прибыль в день</span></div>
+        ${b.cs ? `<section class="alert"><h2>${E.caseOf(S, id).t}</h2><p>Пока вы не решите, выручка ниже на 25%.</p>${btn('Решить', 'sheet', { k: 'case', id }, true, 'b full')}</section>` : ''}
+        ${(b.ramp ?? 1) < .995 ? `<section class="stack"><div class="row sb"><h2>Набирает клиентов</h2><b>${pct(b.ramp, 0, 0)}</b></div>${bar(b.ramp)}<p class="sm dim">Расходы уже полные, а клиенты ещё не все. Потом будет около ${money(E.bizFlow(S, id, true).profit)} в день.</p>${btn('Поработать здесь самому', 'help', { id }, true, 'b2 full')}</section>` : ''}
+        ${b.md ? `<p class="${b.md.x < 1 ? 'bad' : 'good'}">Выручка ${pct(b.md.x - 1, 1, 0)} ещё ${span(b.md.till - S.day)}</p>` : ''}
         <div class="facts">${fact('Выручка в день', money(f.revenue))}${fact('Зарплаты и расходы в день', money(-f.cost))}${fact('Оценка клиентов', loc(b.rating, 1) + ' из 5')}</div>
         <section class="stack"><div class="row sb"><h2>${b.n} ${word(b.n, c.unit)}</h2>${ns ? `<span class="sm dim r">На ${ns} вырастет общий доход</span>` : ''}</div>${segm('grow', [[1, '+1'], [10, '+10'], ['max', 'На все']])}${btn(`Добавить ${k} за ${money(g)}`, 'grow', { id, v: k }, S.cash >= g, 'b full')}</section>
         <section class="stack"><h2>Цены для клиентов</h2><div class="seg">${Object.entries(E.PRICE).map(([v, p]) => `<button ${act('price', { id, v })} aria-pressed="${b.price === v}">${p.n}</button>`).join('')}</div><p class="sm dim">Сейчас в экономике ${D.PHASES[S.phase].n.toLowerCase()}. ${S.macro < .97 ? 'Люди экономят, лучше работают низкие цены.' : S.macro > 1.04 ? 'Люди тратят охотно, можно поднять цены.' : 'Спрос обычный, средние цены в самый раз.'}${Math.abs(tr - b.rating) > .15 ? ` Оценка клиентов ${tr > b.rating ? 'растёт' : 'падает'} до ${loc(tr, 1)}.` : ''}</p></section>
+        <section class="stack"><div class="row sb"><h2>Директор</h2>${btn(b.dir ? 'Уволить' : 'Нанять', 'dir', { id })}</div><p class="sm dim">${b.dir ? 'Все проблемы решает без вас и берёт' : 'Сейчас всё решаете вы. Директор снимет с вас проблемы и возьмёт'} 12% прибыли.</p></section>
         <section class="stack"><h2>Улучшить</h2><div class="list">
           <div class="item"><span class="g"><b>Команда, уровень ${b.team} из 5</b><span class="sm dim">Клиенты довольнее, зарплаты выше</span></span>${b.team < 5 ? btn(money(E.teamCost(S, id)), 'team', { id }, S.cash >= E.teamCost(S, id)) : '<b class="good">Лучшая</b>'}</div>
           <div class="item"><span class="g"><b>Реклама</b><span class="sm dim">Выручка +30% на ${span(20)}</span></span>${b.ad > S.day ? `<b class="good nw">ещё ${span(b.ad - S.day)}</b>` : btn(money(E.adCost(S, id)), 'ad', { id }, S.cash >= E.adCost(S, id))}</div>
           ${free.map(([n, i]) => { const u = b.ups.includes(i), q = E.upCost(id, i); return `<div class="item"><span class="g"><b>${n}</b><span class="sm dim">${D.UPS[i].t}</span></span>${u ? '<b class="good">Есть</b>' : btn(money(q), 'up', { id, v: i }, S.cash >= q)}</div>`; }).join('')}</div></section>
         ${btn(sure === id ? `Точно продать за ${money(E.bizValue(S, id))}?` : `Продать бизнес за ${money(E.bizValue(S, id))}`, 'bizsell', { id }, true, sure === id ? 'b red full' : 'b2 full')}`];
+    },
+    case(id) {
+      const q = done?.id === id ? done : null, c = q ? q.c0 : E.caseOf(S, id); if (!c) return ['Всё решено', `<p>Здесь больше ничего не горит.</p>${btn('Закрыть', 'close', {}, true, 'b full')}`];
+      if (q) { const r = q.r, L = [r.c && `Потратили ${money(r.c)}`, r.g && `Заработали ${money(r.g)}`, r.r && `Оценка клиентов ${r.r > 0 ? '+' : '−'}${loc(Math.abs(r.r), 1)}`, r.m && `Выручка ${pct(r.m[0] - 1, 1, 0)} на ${span(r.m[1])}`].filter(Boolean); return [c.t, `<div class="hero"><span class="mid ${r.luck === false ? 'bad' : 'good'}">${r.luck === null ? 'Решено' : r.luck ? 'Получилось!' : 'Не получилось'}</span></div><p>Вы выбрали: ${q.name.toLowerCase()}.</p>${L.length ? `<div class="stack" style="gap:6px">${L.map(x => `<b>${x}</b>`).join('')}</div>` : '<p>Обошлось без потерь.</p>'}${btn('Готово', 'close', {}, true, 'b full')}`]; }
+      const u = E.caseUnit(S, id), say = x => [x.c && `заплатить ${money(x.c * u)}`, x.g && `заработать ${money(x.g * u)}`, x.r && `оценка ${x.r > 0 ? '+' : '−'}${loc(Math.abs(x.r), 1)}`, x.m && `выручка ${pct(x.m[0] - 1, 1, 0)} на ${span(x.m[1])}`].filter(Boolean).join(', ') || 'без потерь', up = t => t[0].toUpperCase() + t.slice(1);
+      return [c.t, `<p>${c.d}</p><p class="sm dim">${E.by[id].n}. На карте ${money(S.cash)}.</p><div class="stack">${c.o.map(([t, e], k) => `<button class="opt" ${act('solve', { id, v: k })} ${(e.c || 0) * u > S.cash ? 'disabled' : ''}><b>${t}</b><span class="sm dim">${e.p ? `Шанс ${pct(e.p, 0, 0)}: ${say(e.ok)}. Иначе ${say(e.no)}` : up(say(e))}</span></button>`).join('')}</div>`];
     },
     asset(id) {
       const c = E.by[id], a = E.book(S, id), P = E.price(S, id), st = !!S.st[id], sh = E.share(S, id), worth = a.q ? E.quote(S, id, -a.q).total : 0, pr = worth - a.cost, full = sh >= E.maxShare(S, id) - 1e-6, y = seg.chart === 'y', fair = st ? a.an * c.p / P - 1 : 0;
@@ -177,7 +188,7 @@
         ${btn(p.fix ? 'Продать можно после ремонта' : `Продать за ${money(v * E.SALE)} (${money(pr, 1)})`, 'propsell', { id }, !p.fix, 'b2 full')}`];
     },
     dep: () => ['Вклад', `<div class="hero"><span class="big">${money(S.dep)}</span>${perDay(S.dep * E.depRate(S) / E.MONTH)}</div><p>Самый спокойный способ: деньги не пропадут и понемногу растут, но бизнес принесёт больше. Снять можно в любой момент.</p><div class="facts">${fact('Ставка за 30 дней', pct(E.depRate(S), 0, 2))}${fact('На карте', money(S.cash))}</div><section class="stack"><h2>Положить с карты</h2><div class="eq">${[.25, .5, 1].map(v => btn(v === 1 ? 'Всё' : pct(v, 0, 0), 'dep', { v }, S.cash >= 1, 'b')).join('')}</div>${btn('Снять всё на карту', 'dep', { v: -1 }, S.dep > 0, 'b2 full')}</section>`],
-    loan: () => { const l = Math.max(0, E.loanLimit(S) - S.loan); return ['Кредит', `<div class="hero"><span class="big">${money(S.loan)}</span><span class="dim">вы должны</span></div><p>Берите, если вложение приносит больше, чем стоит кредит. Проценты списываются с карты сами.</p><div class="facts">${fact('Можно взять ещё', money(l))}${fact('Ставка за 30 дней', pct(E.loanRate(S), 0, 2))}${S.loan ? fact('Проценты', perDay(-S.loan * E.loanRate(S) / E.MONTH)) : ''}</div><section class="stack"><h2>Взять</h2><div class="eq">${[.25, .5, 1].map(v => btn(money(l * v), 'loan', { v }, l > 1, 'b')).join('')}</div>${btn('Погасить с карты', 'repay', {}, S.loan > 0 && S.cash > 0, 'b2 full')}</section>`]; },
+    loan: () => { const l = Math.max(0, E.loanLimit(S) - S.loan); return ['Кредит', `<div class="hero"><span class="big">${money(S.loan)}</span><span class="dim">вы должны</span></div><p>Каждые 30 дней банк списывает с карты десятую часть долга. Платите вовремя, и дадут больше и дешевле. Не хватит денег, будет штраф, а история испортится.</p><div class="facts">${fact('Можно взять ещё', money(l))}${fact('Ставка за 30 дней', pct(E.loanRate(S), 0, 2))}${fact('Кредитная история', loc(S.credit, 0) + ' из 100')}${S.loan ? fact('Проценты', perDay(-S.loan * E.loanRate(S) / E.MONTH)) + fact('Платёж через ' + span(S.payAt - S.day), money(E.loanPay(S))) : ''}</div><section class="stack"><h2>Взять</h2><div class="eq">${[.25, .5, 1].map(v => btn(money(l * v), 'loan', { v }, l > 1, 'b')).join('')}</div>${btn('Погасить с карты', 'repay', {}, S.loan > 0 && S.cash > 0, 'b2 full')}</section>${E.broke(S) ? `<section class="alert"><h2>Долг больше всего, что у вас есть</h2><p>Можно выкарабкаться самому или объявить себя банкротом: банк заберёт всё имущество и спишет долг. Семья и цели останутся.</p>${btn(sure === 'broke' ? 'Точно начать с нуля?' : 'Объявить банкротство', 'bankrupt', {}, true, 'b red full')}</section>` : ''}`]; },
     gear() {
       const st = { ok: 'Прогресс сохраняется в облаке. На другом устройстве игра продолжится с того же места.', wait: 'Подключаемся к облаку. Пока прогресс хранится в этом браузере.', none: 'Облако недоступно. Прогресс хранится только в этом браузере.', fail: 'Последнее сохранение в облако не прошло. Копия в этом браузере есть, попробуем ещё раз.' }[Save.state];
       return ['Настройки', `<p>${st}</p><div class="facts">${fact('Прошло дней в игре', loc(S.day, 0))}${fact('Один день длится', E.DAY + NB + 'секунд')}${fact('Доход без вас', `до ${E.OFFLINE_H} часов`)}${fact('Заработано всего', money(S.stats.earned))}${fact('Лучший капитал', money(S.peak))}</div>
@@ -201,7 +212,7 @@
     x.slice(y.length).forEach(n => n.remove());
   }
   const put = (el, html) => { const t = document.createElement('template'); t.innerHTML = html; morph(el, t.content); };
-  let opener = null;
+  let opener = null, done = null;
   function render() {
     if (!S) return;
     put($('#nav'), `<div>${TABS.map(([k, t, i]) => `<button ${act('tab', { id: k })} ${tab === k ? 'aria-current="page"' : ''}>${ic(i === 'home0' ? 'realty' : i)}<span>${t}</span></button>`).join('')}</div>`);
@@ -213,7 +224,7 @@
     TG.showBack(!paused && !!(sheet || sub || tab !== 'home'), () => { sheet ? close() : (go(sub ? tab : 'home'), render()); });
     $('#app').inert = !!(paused || sheet); document.body.style.overflow = paused || sheet ? 'hidden' : '';
   }
-  function open(k, id) { opener = document.activeElement; sheet = { k, id }; sure = null; $('#layer').textContent = ''; render(); $('#layer .rd')?.focus({ preventScroll: true }); }
+  function open(k, id) { done = null; opener = document.activeElement; sheet = { k, id }; sure = null; $('#layer').textContent = ''; render(); $('#layer .rd')?.focus({ preventScroll: true }); }
   function close() { Life.bidStop(S); sheet = null; sure = null; render(); opener?.isConnected && opener.focus?.({ preventScroll: true }); }
   const fx = k => TG.buzz(k);
   function toast(t, snd) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; const box = $('#toasts'); box.append(e); while (box.children.length > 1) box.firstChild.remove(); setTimeout(() => e.remove(), 2800); if (snd) fx(snd); }
@@ -228,12 +239,14 @@
     promote: () => ok(E.promote(S), 'Новая должность: ' + D.JOBS[S.job].n.toLowerCase()), flip: () => ok(E.takeFlip(S)), noflip: () => E.dropFlip(S), haggle: () => { const r = E.haggle(S); toast(r ? 'Уступили: теперь ' + money(S.flip.ask) : 'Продавец отказался и ушёл', r ? 'buy' : 'no'); },
     dep: d => ok(E.deposit(S, d.v < 0 ? -S.dep : S.cash * d.v), d.v < 0 ? 'Деньги на карте' : 'Деньги на вкладе'), loan: d => ok(E.borrow(S, (E.loanLimit(S) - S.loan) * d.v), 'Кредит зачислен на карту'), repay: () => ok(E.repay(S, S.loan), S.loan ? 'Часть долга погашена' : 'Кредит погашен'),
     open: d => ok(E.openBiz(S, d.id), E.by[d.id].n + ': открыто'), grow: d => ok(E.growBiz(S, d.id, +d.v)), price: d => { S.biz[d.id].price = d.v; }, team: d => ok(E.teamBiz(S, d.id)), ad: d => ok(E.adBiz(S, d.id)), up: d => ok(E.upBiz(S, d.id, +d.v)),
+    solve: d => { const c0 = E.caseOf(S, d.id), r = E.solve(S, d.id, +d.v); if (r) { done = { id: d.id, c0, r, name: c0.o[d.v][0] }; fx(r.luck === false ? 'no' : 'buy'); } }, dir: d => ok(1, E.setDir(S, d.id) ? 'Директор принят' : 'Директор уволен'), help: d => { if (E.help(S, d.id)) fx('tap'); },
     bizsell: d => ask(d.id, () => { toast('Продано за ' + money(E.sellBiz(S, d.id)), 'money'); close(); }),
     buy: d => { const r = E.buyAsset(S, d.id, S.cash * d.v); if (r) toast(`Куплено на ${money(r.c)}`, 'buy'); }, sell: d => { const r = E.sellAsset(S, d.id, +d.v); if (r) toast(`Продано за ${money(r.c)}. ${r.profit < 0 ? 'Убыток' : 'Прибыль'} ${money(Math.abs(r.profit))}`, r.profit < 0 ? 'no' : 'money'); }, pol: d => { S.st[d.id].pol = d.v; },
     rig: d => ok(E.buyRig(S, +d.v)), rigsell: () => ok(E.sellRigs(S)),
     prop: d => { if (E.buyProp(S, +d.id)) { toast('Теперь это ваше', 'buy'); sheet = { k: 'prop', id: d.id }; $('#layer').textContent = ''; } }, fix: d => ok(E.fixProp(S, +d.id)), mode: d => { if (d.v === 'home') for (const p of S.props) if (p.mode === 'home') p.mode = 'long'; prop(d.id).mode = d.v; }, man: d => { const p = prop(d.id); p.man = !p.man; },
     manall: () => { const v = !S.props.every(p => p.man); S.props.forEach(p => p.man = v); }, propsell: d => { const r = E.sellProp(S, +d.id); if (!r) return; toast(`Продано. ${r.profit < 0 ? 'Убыток' : 'Прибыль'} ${money(Math.abs(r.profit))}`, r.profit < 0 ? 'no' : 'money'); close(); },
     item: d => ok(E.buyItem(S, d.id), 'Теперь это ваше'), itemsell: d => ask(d.id, () => ok(E.sellItem(S, d.id))),
+    bankrupt: () => ask('broke', () => { E.bankrupt(S); toast('Долг списан. Начинаем заново', 'no'); sheet = null; go('home'); }),
     reset: () => ask('reset', () => { S = E.fill(E.newGame()); sheet = null; go('home'); save(true); }),
     resume: () => { S = E.fill(paused); paused = null; back(); save(true); },
   };
@@ -243,7 +256,7 @@
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-a]'); if (!el || !S || el.disabled) return; const d = el.dataset;
     if (d.a === 'shade') { if (e.target === el) close(); return; }
-    if (!['bizsell', 'itemsell', 'reset', ...LU.ASK].includes(d.a)) sure = null;
+    if (!['bizsell', 'itemsell', 'reset', 'bankrupt', ...LU.ASK].includes(d.a)) sure = null;
     A[d.a](d, e); render(); if (!['tab', 'go', 'seg', 'sheet', 'close', 'dist', 'work'].includes(d.a)) save();
   });
   document.addEventListener('keydown', e => {
@@ -263,7 +276,7 @@
     if (!S || paused) { last = Date.now(); return; }
     const gone = (Date.now() - last) / 1000;
     if (gone > 90) { S.saved = last; back(); }
-    else for (let n = Math.floor(gone); n-- > 0; last += 1000) for (const m of E.tick(S, 1 / E.DAY)) LU.say(m) ? toast(...LU.say(m)) : m.k === 'fix' ? toast(m.n + ': ремонт закончен') : toast(m.k === 'div' ? 'Пришли дивиденды ' + money(m.v, 1) : `${m.n}: продано. ${m.v < 0 ? 'Убыток' : 'Прибыль'} ${money(Math.abs(m.v))}`, m.v < 0 ? 'no' : 'money');
+    else for (let n = Math.floor(gone); n-- > 0; last += 1000) for (const m of E.tick(S, 1 / E.DAY)) LU.say(m) ? toast(...LU.say(m)) : m.k === 'case' ? toast(`${m.n}: ${m.t.toLowerCase()}`, 'no') : m.k === 'late' ? toast(`Не хватило на платёж по кредиту. Штраф ${money(m.v)}`, 'no') : m.k === 'fix' ? toast(m.n + ': ремонт закончен') : toast(m.k === 'div' ? 'Пришли дивиденды ' + money(m.v, 1) : `${m.n}: продано. ${m.v < 0 ? 'Убыток' : 'Прибыль'} ${money(Math.abs(m.v))}`, m.v < 0 ? 'no' : 'money');
     render();
   }
   let beat = 0; setInterval(() => { loop(); if (++beat % 5 === 0) save(); }, 1000);

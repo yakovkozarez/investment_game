@@ -39,3 +39,16 @@ t('облачное сохранение влезает и открываетс�
   global.TG = {}; global.document = { addEventListener() {} }; const Save = new Function(require('fs').readFileSync(__dirname + '/../js/save.js', 'utf8') + ';return Save')(), j = Save.slim(s);
   A.ok(j.length < 3500 * 20, 'размер ' + j.length); const b = E.fill(Save.parse(j)); A.ok(Math.abs(E.netWorth(b) / E.netWorth(s) - 1) < 1e-6); E.tick(b, .5); A.ok(b.st.MOLO.h.length > 0); console.log('облачное сохранение', j.length, 'знаков');
 });
+
+const CS = require('../js/data-cases.js');
+t('дела: у каждого есть бесплатный выход, решения работают', () => {
+  for (const id of ['any', ...D.BIZ.map(b => b.id)]) for (const c of CS[id]) A.ok(c.o.some(o => !o[1].c), id + ': ' + c.t);
+  const s = rich(1e6); E.openBiz(s, 'coffee'); s.caseAt = 0; const out = E.tick(s, .1); A.ok(out.some(m => m.k === 'case')); const hurt = E.bizFlow(s, 'coffee').revenue; const n = E.caseOf(s, 'coffee').o.findIndex(o => !o[1].c); A.ok(E.solve(s, 'coffee', n)); A.equal(E.caseOf(s, 'coffee'), undefined); A.ok(hurt > 0);
+  E.setDir(s, 'coffee'); for (let i = 0; i < 400; i++) A.ok(!E.tick(s, .5).some(m => m.k === 'case'), 'директор решает сам');
+});
+t('средняя цена вариантов сопоставима: нет очевидно лучшего', () => { // в днях прибыли; день выручки = 2.2 дня прибыли, оценка затухает
+  const v = e => -(e.c || 0) + (e.g || 0) + (e.r || 0) * 5 + (e.m ? (e.m[0] - 1) * e.m[1] * 2.2 : 0), ev = e => e.p ? e.p * v(e.ok) + (1 - e.p) * v(e.no) : v(e), all = []; for (const k in CS) for (const c of CS[k]) { const x = c.o.map(o => ev(o[1])); all.push(...x); A.ok(Math.max(...x) - Math.min(...x) < 4.6, c.t + ' ' + x.map(y => y.toFixed(1))); } console.log('среднее дело стоит дней прибыли', (all.reduce((a, b) => a + b) / all.length).toFixed(2));
+});
+t('новый бизнес сначала в минусе, потом выходит на полную', () => { const s = rich(1e6); E.openBiz(s, 'coffee'); A.ok(E.bizFlow(s, 'coffee').profit < 0); for (let i = 0; i < 70; i++) E.tick(s, .5, true); A.ok(E.bizFlow(s, 'coffee').profit > 0); const r = s.biz.coffee.ramp; E.growBiz(s, 'coffee', 3); A.ok(s.biz.coffee.ramp < r); });
+t('кредит: платёж, история и штраф', () => { const s = rich(1e5); E.borrow(s, 1e5); const l = s.loan, c = s.credit; for (let i = 0; i < 61; i++) E.tick(s, .5); A.ok(s.loan < l * .95 && s.credit > c); s.cash = 0; s.dep = 0; const c2 = s.credit; let late = 0; for (let i = 0; i < 62; i++) { late += E.tick(s, .5).filter(m => m.k === 'late').length; s.cash = 0; } A.equal(late, 1); A.ok(s.credit < c2); });
+t('долговая яма не ломает игру, банкротство выводит из неё', () => { const s = rich(0); s.loan = 5e6; for (let i = 0; i < 200; i++) E.tick(s, .5); A.ok(E.netWorth(s) < 0 && E.ideas(s).length && E.broke(s)); s.kids = [{ id: 1, n: 'Лев', age: 3, school: 0 }]; A.ok(E.bankrupt(s)); A.ok(E.netWorth(s) > 0 && s.loan === 0 && s.kids.length === 1); for (let i = 0; i < 100; i++) E.tick(s, .5); A.equal(E.bankrupt(s), false); });

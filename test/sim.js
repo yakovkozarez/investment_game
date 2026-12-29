@@ -3,12 +3,13 @@ const E = require('../js/engine.js'), D = require('../js/data.js'), s = E.newGam
 const H = +process.argv[2] || 40, taps = +process.argv[3] || 1.5;
 for (let sec = 0; sec < H * 3600; sec++) {
   E.tick(s, .1); if (sec < 3600 * 2) for (let i = 0; i < taps; i++) if (Math.random() < taps / Math.ceil(taps)) E.work(s);
+  for (const id in s.biz) if (s.biz[id].cs) for (const k of [2, 1, 0]) if (E.caseOf(s, id)?.o[k] && E.solve(s, id, k)) break;
   for (const g of E.openGoals(s)) E.claim(s, g.id);
   if (s.flip && !s.hold && s.flip.ask < (s.flip.lo + s.flip.hi) / 2 * .97) E.takeFlip(s); else if (s.flip && !s.hold) E.dropFlip(s);
   if (sec % 5 === 0) {
     const o = []; for (const c of D.BIZ) {
       if (!s.biz[c.id]) o.push([c.cost / c.p, c.cost, () => E.openBiz(s, c.id)]);
-      else { const b = s.biz[c.id], g = E.growCost(s, c.id), f = E.bizFlow(s, c.id).profit / b.n; if (f > 0) o.push([g / f, g, () => E.growBiz(s, c.id, 1)]);
+      else { const b = s.biz[c.id], g = E.growCost(s, c.id), f = E.bizFlow(s, c.id, true).profit / b.n; if (f > 0) o.push([g / f, g, () => E.growBiz(s, c.id, 1)]);
         if (b.team < 4) o.push([E.teamCost(s, c.id) / (b.n * c.p * .13), E.teamCost(s, c.id), () => E.teamBiz(s, c.id)]);
         D.UPS.forEach((u, i) => { if (!b.ups.includes(i)) o.push([E.upCost(c.id, i) / (b.n * c.p * [.55, .18, .27, 1.33][i]), E.upCost(c.id, i), () => E.upBiz(s, c.id, i)]); }); } }
     const near = o.filter(x => x[1] < Math.max(s.cash * 6, 2000)).sort((a, b) => a[0] - b[0]); if (near[0] && near[0][1] <= s.cash) near[0][2]();

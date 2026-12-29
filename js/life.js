@@ -124,7 +124,7 @@ const Life = (() => {
   function hire(s, id) { const t = find(L.TEAM, id); if (s.team[id]) { delete s.team[id]; return false; } if (E.netWorth(s) < t.need) return null; s.team[id] = { did: '' }; return true; }
   function teamWork(s) {
     const say = (k, t) => { s.team[k].did = t; };
-    if (s.team.biz) { const c = Object.keys(s.biz).map(id => ({ id, q: E.growCost(s, id), p: E.bizFlow(s, id).profit / s.biz[id].n })).filter(x => x.p > 0 && x.q <= s.cash * .25).sort((a, b) => a.q / a.p - b.q / b.p)[0]; if (c && E.growBiz(s, c.id, 1)) say('biz', 'Расширила: ' + E.by[c.id].n.toLowerCase()); }
+    if (s.team.biz) { const c = Object.keys(s.biz).map(id => ({ id, q: E.growCost(s, id), p: E.bizFlow(s, id, true).profit / s.biz[id].n })).filter(x => x.p > 0 && x.q <= s.cash * .25 && (s.biz[x.id].ramp ?? 1) > .8).sort((a, b) => a.q / a.p - b.q / b.p)[0]; if (c && E.growBiz(s, c.id, 1)) say('biz', 'Расширила: ' + E.by[c.id].n.toLowerCase()); }
     if (s.team.st) {
       const gap = c => s.st[c.id].an * c.p / E.price(s, c.id) - 1, mine = D.STOCKS.filter(c => !E.controls(s, c.id));
       for (const c of mine) if (s.st[c.id].q && gap(c) < -.08) { E.sellAsset(s, c.id, 1); say('st', 'Продал: ' + c.n); }
@@ -150,7 +150,7 @@ const Life = (() => {
     flows(s, biz) {
       const o = []; for (const id in s.clubs) { const f = clubFlow(s, id); o.push(['club' + id, 'Клуб «' + club(id).n + '»', 'sport', f.in - f.out]); }
       let w = 0; for (const t of L.TEAM) if (s.team[t.id]) w += wage(s, t, Math.max(0, biz)); if (w) o.push(['team', 'Зарплаты советников', 'team', -w]);
-      const k = s.kids.reduce((a, x) => a + (x.age < 18 ? L.SCHOOL[x.school][1] : 0), 0); if (k) o.push(['kids', 'Дети: школа и жизнь', 'family', -k]);
+      const k = s.kids.reduce((a, x) => a + (x.age < 18 ? L.SCHOOL[x.school][1] : 0), 0); if (k && s.cash > 0) o.push(['kids', 'Дети: школа и жизнь', 'family', -k]);
       const r = s.art.own.reduce((a, w) => a + (w.rent ? artValue(s, w) * .0004 : 0), 0); if (r) o.push(['artrent', 'Музеи за картины', 'art', r]);
       if (s.fund) { const t = fundTotal(s.fund) * (1 - s.fund.own) * .00006; if (t) o.push(['fundfee', 'Плата за управление фондом', 'fund', t]); }
       return o;
