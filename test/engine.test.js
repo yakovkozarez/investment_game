@@ -1,0 +1,24 @@
+const t = require('node:test'), A = require('node:assert'), E = require('../js/engine.js'), D = require('../js/data.js');
+const rich = v => { const s = E.newGame(); s.cash = v; return s; };
+t('деньги за покупку и продажу сходятся', () => {
+  const s = rich(1e6), r = E.buyAsset(s, 'MOLO', 5e5); A.ok(r.c <= 5e5 + 1 && Math.abs(s.cash + r.c - 1e6) < 1);
+  E.sellAsset(s, 'MOLO', 1); A.ok(s.cash < 1e6 && s.cash > .99e6, 'теряем только комиссию: ' + s.cash); A.equal(s.st.MOLO.q, 0);
+});
+t('дробление крупной заявки не даёт прибыли', () => {
+  const s = rich(1e8); E.buyAsset(s, 'MOLO', 1e8); A.ok(Math.abs(E.share(s, 'MOLO') - 1) < 1e-6);
+  for (let i = 0; i < 50; i++) E.sellAsset(s, 'MOLO', .3); E.sellAsset(s, 'MOLO', 1); A.ok(s.cash <= 1e8);
+});
+t('открыть и продать бизнес невыгодно', () => { const s = rich(1e6); E.openBiz(s, 'taxi'); E.growBiz(s, 'taxi', 5); E.sellBiz(s, 'taxi'); A.ok(s.cash < 1e6); });
+t('недоступное не покупается', () => { const s = rich(10); A.equal(E.openBiz(s, 'coffee'), false); A.equal(E.promote(s), false); A.equal(E.buyItem(s, 'watch0'), false); A.equal(s.cash, 10); });
+t('кредит не больше лимита и не раскручивается', () => { const s = rich(1e5); for (let i = 0; i < 30; i++) E.borrow(s, 1e9); A.ok(s.loan <= E.loanLimit(s) + 1 && s.loan < 61000); });
+t('офлайн-доход начисляется и ограничен 12 часами', () => {
+  const s = rich(1e6); E.openBiz(s, 'coffee'); E.growBiz(s, 'coffee', 9); const c = s.cash; s.saved = 0;
+  const t0 = Date.now(), r = E.catchUp(s, 1e12); A.equal(r.sec, 43200); A.ok(s.cash > c); console.log('12 ч офлайн считаются', Date.now() - t0, 'мс');
+});
+t('мир не ломается за 60 000 дней', () => {
+  const s = rich(1e12); for (const b of D.BIZ) E.openBiz(s, b.id); for (const c of D.STOCKS) E.buyAsset(s, c.id, 1e10);
+  for (let i = 0; i < 120000; i++) E.tick(s, .5); const j = JSON.stringify(s); A.ok(!/null,null|NaN/.test(j)); A.ok(isFinite(E.netWorth(s)));
+  for (const c of D.STOCKS) A.ok(E.price(s, c.id) > c.p * .3 && E.price(s, c.id) < c.p * 40, c.id + ' ' + E.price(s, c.id)); console.log('сохранение', (j.length / 1024 | 0) + ' КБ');
+});
+t('пустое сохранение дополняется новыми активами', () => { const s = E.newGame(); delete s.st.ROBO; E.fill(s); A.ok(E.price(s, 'ROBO') > 0); });
+t('цели и события', () => { const s = E.newGame(); for (let i = 0; i < 12; i++) E.work(s); A.equal(E.claim(s, 'tap'), 150); A.equal(E.claim(s, 'tap'), 0); while (!s.ev) E.tick(s, .5); A.ok(E.answer(s, 1).t); });
