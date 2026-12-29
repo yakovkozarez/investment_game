@@ -12,7 +12,7 @@ t('открыть и продать бизнес невыгодно', () => { co
 t('недоступное не покупается', () => { const s = rich(10); A.equal(E.openBiz(s, 'coffee'), false); A.equal(E.promote(s), false); A.equal(E.buyItem(s, 'watch0'), false); A.equal(s.cash, 10); });
 t('кредит не больше лимита и не раскручивается', () => { const s = rich(1e5); for (let i = 0; i < 30; i++) E.borrow(s, 1e9); A.ok(s.loan <= E.loanLimit(s) + 1 && s.loan < 61000); });
 t('офлайн-доход начисляется и ограничен 12 часами', () => {
-  const s = rich(1e6); E.openBiz(s, 'coffee'); E.growBiz(s, 'coffee', 9); const c = s.cash; s.saved = 0;
+  const s = rich(1e7); E.openBiz(s, 'coffee'); E.growBiz(s, 'coffee', 9); const c = s.cash; s.saved = 0;
   const t0 = Date.now(), r = E.catchUp(s, 1e12); A.equal(r.sec, 43200); A.ok(s.cash > c); console.log('12 ч офлайн считаются', Date.now() - t0, 'мс');
 });
 t('мир не ломается за 60 000 дней', () => {
@@ -21,7 +21,7 @@ t('мир не ломается за 60 000 дней', () => {
   for (const c of D.STOCKS) A.ok(E.price(s, c.id) > c.p * .3 && E.price(s, c.id) < c.p * 40, c.id + ' ' + E.price(s, c.id)); console.log('сохранение', (j.length / 1024 | 0) + ' КБ');
 });
 t('пустое сохранение дополняется новыми активами', () => { const s = E.newGame(); delete s.st.ROBO; E.fill(s); A.ok(E.price(s, 'ROBO') > 0); });
-t('цели', () => { const s = E.newGame(); for (let i = 0; i < 12; i++) E.work(s); A.equal(E.claim(s, 'tap'), 150); A.equal(E.claim(s, 'tap'), 0); });
+t('цели', () => { const s = E.newGame(); for (let i = 0; i < 12; i++) E.work(s); A.equal(E.claim(s, 'tap'), 300); A.equal(E.claim(s, 'tap'), 0); });
 t('выписка сходится с балансом', () => {
   const s = rich(1e6), sum = () => s.tx.reduce((a, x) => a + x.v, 0) + Object.values(s.acc).reduce((a, v) => a + v, 0);
   E.openBiz(s, 'taxi'); E.buyAsset(s, 'TRAM', 1e5); E.buyAsset(s, 'BTC', 1e4); E.deposit(s, 1e5); E.borrow(s, 2e5); E.buyRig(s, 3); E.buyItem(s, 'watch0'); E.work(s); E.buyProp(s, s.offers.sort((a, b) => a.ask - b.ask)[0].id);
