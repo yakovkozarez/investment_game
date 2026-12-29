@@ -16,6 +16,7 @@
 
 - `node --test test/engine.test.js`: правила экономики
 - `node test/sim.js`: бот-игрок, показывает темп роста капитала
+- `node test/strategies.js`: ищет стратегии, которые ломают баланс
 - `node test/shots.js <папка>`: прогон в браузере и снимки экранов (нужен Playwright)
 - `node test/cloud.js`: перенос прогресса между устройствами
 

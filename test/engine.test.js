@@ -22,3 +22,7 @@ t('мир не ломается за 60 000 дней', () => {
 });
 t('пустое сохранение дополняется новыми активами', () => { const s = E.newGame(); delete s.st.ROBO; E.fill(s); A.ok(E.price(s, 'ROBO') > 0); });
 t('цели и события', () => { const s = E.newGame(); for (let i = 0; i < 12; i++) E.work(s); A.equal(E.claim(s, 'tap'), 150); A.equal(E.claim(s, 'tap'), 0); while (!s.ev) E.tick(s, .5); A.ok(E.answer(s, 1).t); });
+t('ремонт занимает время и блокирует продажу', () => {
+  const s = rich(1e7); E.buyProp(s, s.offers[0].id); const p = s.props[0]; p.c = .5; A.ok(E.fixProp(s, p.id)); A.equal(E.sellProp(s, p.id), null); A.equal(E.propRent(s, p), 0);
+  while (p.fix) E.tick(s, .5, true); A.equal(p.c > .99, true); A.ok(E.sellProp(s, p.id).v > 0);
+});
