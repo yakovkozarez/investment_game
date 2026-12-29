@@ -34,3 +34,8 @@ t('ремонт занимает время и блокирует продажу
   const s = rich(1e7); E.buyProp(s, s.offers[0].id); const p = s.props[0]; p.c = .5; A.ok(E.fixProp(s, p.id)); A.equal(E.sellProp(s, p.id), null); A.equal(E.propRent(s, p), 0);
   while (p.fix) E.tick(s, .5, true); A.equal(p.c > .99, true); A.ok(E.sellProp(s, p.id).v > 0);
 });
+t('облачное сохранение влезает и открывается без графиков', () => {
+  const s = rich(1e13); for (const b of D.BIZ) E.openBiz(s, b.id); for (const c of D.STOCKS) E.buyAsset(s, c.id, 1e9); for (let i = 0; i < 40; i++) { if (s.offers[0]) E.buyProp(s, s.offers[0].id); E.tick(s, 5); }
+  global.TG = {}; global.document = { addEventListener() {} }; const Save = new Function(require('fs').readFileSync(__dirname + '/../js/save.js', 'utf8') + ';return Save')(), j = Save.slim(s);
+  A.ok(j.length < 3500 * 20, 'размер ' + j.length); const b = E.fill(Save.parse(j)); A.ok(Math.abs(E.netWorth(b) / E.netWorth(s) - 1) < 1e-6); E.tick(b, .5); A.ok(b.st.MOLO.h.length > 0); console.log('облачное сохранение', j.length, 'знаков');
+});

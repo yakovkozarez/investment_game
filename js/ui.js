@@ -205,19 +205,21 @@
     if (paused) put(L, `<div class="shade"><div class="sheet" role="dialog" aria-modal="true" aria-label="Игра на паузе"><div class="bar0"><h2>Вы играете на другом устройстве</h2></div><p>Здесь игра на паузе, чтобы сохранения не перепутались.</p>${btn('Продолжить здесь', 'resume', {}, true, 'b full')}</div></div>`);
     else if (sheet) { const [t, h] = T[sheet.k](sheet.id); put(L, `<div class="shade" data-a="shade"><div class="sheet" role="dialog" aria-modal="true" aria-label="${t}"><div class="bar0"><h2 class="g">${t}</h2><button class="rd" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>${h}</div></div>`); }
     else if (L.firstChild) L.textContent = '';
+    TG.showBack(!paused && !!(sheet || sub || tab !== 'home'), () => { sheet ? close() : (go(sub ? 'invest' : 'home'), render()); });
     $('#app').inert = !!(paused || sheet); document.body.style.overflow = paused || sheet ? 'hidden' : '';
   }
   function open(k, id) { opener = document.activeElement; sheet = { k, id }; sure = null; $('#layer').textContent = ''; render(); $('#layer .rd')?.focus({ preventScroll: true }); }
   function close() { sheet = null; sure = null; render(); opener?.isConnected && opener.focus?.({ preventScroll: true }); }
-  function toast(t, snd) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; const box = $('#toasts'); box.append(e); while (box.children.length > 1) box.firstChild.remove(); setTimeout(() => e.remove(), 2800); if (snd) Sound.play(snd); }
+  const fx = k => { Sound.play(k); TG.buzz(k); };
+  function toast(t, snd) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; const box = $('#toasts'); box.append(e); while (box.children.length > 1) box.firstChild.remove(); setTimeout(() => e.remove(), 2800); if (snd) fx(snd); }
   function go(t, s = null) { tab = t; sub = s; sure = null; $('#view').textContent = ''; scrollTo(0, 0); }
 
   // ---------- действия ----------
-  const ask = (k, f) => { if (sure === k) { sure = null; f(); } else sure = k; }, prop = id => S.props.find(p => p.id == id), ok = (r, t) => { if (!r) return; Sound.play('buy'); if (t) toast(t); };
+  const ask = (k, f) => { if (sure === k) { sure = null; f(); } else sure = k; }, prop = id => S.props.find(p => p.id == id), ok = (r, t) => { if (!r) return; fx('buy'); if (t) toast(t); };
   const A = {
     tab: d => go(d.id), go: d => V[d.id] ? go(d.id) : go('invest', d.id), seg: d => { seg[d.k] = d.k === 'grow' && d.v !== 'max' ? +d.v : d.v; }, dist: d => { dist = d.id || null; }, sound: () => Sound.toggle(),
     sheet: d => open(d.k, d.id), close, claim: d => { const v = E.claim(S, d.id); if (v) toast('Награда ' + money(v, 1), 'money'); },
-    work: (d, e) => { const v = E.work(S), p = document.createElement('span'), b = e.target.closest('button').getBoundingClientRect(); p.className = 'pop'; p.textContent = money(v, 1); p.style.left = (e.clientX || b.left + b.width / 2) - 24 + 'px'; p.style.top = (e.clientY || b.top + 30) - 34 + 'px'; document.body.append(p); setTimeout(() => p.remove(), 700); Sound.play('tap'); },
+    work: (d, e) => { const v = E.work(S), p = document.createElement('span'), b = e.target.closest('button').getBoundingClientRect(); p.className = 'pop'; p.textContent = money(v, 1); p.style.left = (e.clientX || b.left + b.width / 2) - 24 + 'px'; p.style.top = (e.clientY || b.top + 30) - 34 + 'px'; document.body.append(p); setTimeout(() => p.remove(), 700); fx('tap'); },
     promote: () => ok(E.promote(S), 'Новая должность: ' + D.JOBS[S.job].n.toLowerCase()), flip: () => ok(E.takeFlip(S)), noflip: () => E.dropFlip(S), haggle: () => { const r = E.haggle(S); toast(r ? 'Уступили: теперь ' + money(S.flip.ask) : 'Продавец отказался и ушёл', r ? 'buy' : 'no'); },
     dep: d => ok(E.deposit(S, d.v < 0 ? -S.dep : S.cash * d.v), d.v < 0 ? 'Деньги на карте' : 'Деньги на вкладе'), loan: d => ok(E.borrow(S, (E.loanLimit(S) - S.loan) * d.v), 'Кредит зачислен на карту'), repay: () => ok(E.repay(S, S.loan), S.loan ? 'Часть долга погашена' : 'Кредит погашен'),
     open: d => ok(E.openBiz(S, d.id), E.by[d.id].n + ': открыто'), grow: d => ok(E.growBiz(S, d.id, +d.v)), price: d => { S.biz[d.id].price = d.v; }, team: d => ok(E.teamBiz(S, d.id)), ad: d => ok(E.adBiz(S, d.id)), up: d => ok(E.upBiz(S, d.id, +d.v)),

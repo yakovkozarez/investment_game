@@ -25,6 +25,9 @@ const Engine = (() => {
     for (const c of D.STOCKS) s.st[c.id] ||= { ...asset(c.p), pol: 'mid', an: 1 };
     for (const c of D.COINS) s.cr[c.id] ||= asset(c.p);
     for (const d of D.DIST) s.dist[d.id] ||= { f: 1, x: 0, h: [d.m] };
+    // в облачном сохранении графиков нет: начинаем их с текущей цены
+    for (const c of [...D.STOCKS, ...D.COINS]) { const a = book(s, c.id); a.h ||= [sig(price(s, c.id))]; a.y ||= [sig(price(s, c.id))]; }
+    for (const d of D.DIST) s.dist[d.id].h ||= [sig(meter(s, d.id))];
     return s;
   }
 
