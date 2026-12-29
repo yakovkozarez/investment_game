@@ -8,7 +8,7 @@ let cloud = null; const pages = [];
   const device = async (delay = 0) => { const p = await (await b.newContext()).newPage(); pages.push(p);
     await p.exposeFunction('_set', async d => { cloud = d; for (const x of pages) await x.evaluate(d => window._cb?.({ exists: true, data: () => d, metadata: { fromCache: false } }), d).catch(() => {}); }); await p.exposeFunction('_get', () => cloud);
     await p.addInitScript(delay => { window.claude = { use: async n => { await new Promise(r => setTimeout(r, delay)); return n === 'user' ? { id: async () => 'u1' } : { doc: () => ({ set: d => _set(d), onSnapshot: cb => { window._cb = cb; _get().then(d => cb({ exists: !!d, data: () => d, metadata: { fromCache: false } })); } }) }; } }; }, delay);
-    await p.goto(url); await p.waitForSelector('.work', { timeout: 15000 }); return p; };
+    await p.goto(url); await p.waitForSelector('.hero', { timeout: 15000 }); await p.click('.quick [data-id=earn]'); return p; };
   const one = await device(); for (let i = 0; i < 90; i++) await one.click('.work'); await one.evaluate(() => dispatchEvent(new Event('pagehide'))); await one.waitForTimeout(300);
   A.ok(JSON.parse(cloud.json).cash > 1000, 'облако получило прогресс');
   const two = await device(300); A.ok((await two.evaluate(() => JSON.parse(localStorage['vsemoe-save']).stats.taps)) === 90, 'второе устройство продолжило игру');

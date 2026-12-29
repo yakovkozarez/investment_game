@@ -13,18 +13,38 @@ const Engine = (() => {
   const asset = p => ({ f: 1, x: 0, q: 0, cost: 0, h: [p], y: [p] });
   function newGame() {
     const s = { v: 1, created: Date.now(), saved: Date.now(), day: 0, cash: D.START_CASH, dep: 0, loan: 0, job: 0,
-      phase: 'calm', phaseEnd: 45, macro: .97, st: {}, cr: {}, biz: {}, mods: [], dist: {}, props: [], offers: [], pid: 1,
-      rigs: 0, items: [], fame: 0, goals: [], news: [], newsAt: 6, ev: null, evAt: 25, flip: null, flipAt: 0, hold: null,
+      phase: 'calm', phaseEnd: 45, macro: .97, st: {}, cr: {}, biz: {}, dist: {}, props: [], offers: [], pid: 1,
+      rigs: 0, items: [], fame: 0, goals: [], tx: [], acc: {}, mon: [], flip: null, flipAt: 0, hold: null,
       stats: { taps: 0, flips: 0, flipProfit: 0, earned: 0, divs: 0 }, nw: [D.START_CASH], peak: D.START_CASH };
     fill(s); refreshOffers(s, true); return s;
   }
   // Досоздаёт всё, чего нет в старом сохранении: так новые версии игры не ломают прогресс
   function fill(s) {
+    for (const k of ['news', 'newsAt', 'ev', 'evAt', 'mods', 'lastDiv']) delete s[k]; // были в первых версиях
+    s.tx ||= []; s.acc ||= {}; if (!s.mon?.length) s.mon = [month(s)];
     for (const c of D.STOCKS) s.st[c.id] ||= { ...asset(c.p), pol: 'mid', an: 1 };
     for (const c of D.COINS) s.cr[c.id] ||= asset(c.p);
     for (const d of D.DIST) s.dist[d.id] ||= { f: 1, x: 0, h: [d.m] };
     return s;
   }
+
+  // ---------- журнал операций ----------
+  // Каждое движение денег попадает в s.tx (выписка) и в s.mon (итоги по 30 дней).
+  const month = s => ({ d: s.day, in: {}, out: {}, inv: 0 });
+  const stat = (s, side, c, v) => { const m = s.mon[0][side]; m[c] = (m[c] || 0) + v; };
+  function log(s, n, v, c) { // одинаковые операции подряд склеиваются в одну строку
+    const a = s.tx[0], now = Date.now();
+    if (a && a.n === n && a.c === c && a.v * v > 0 && now - a.t < 60000) { a.v += v; a.t = now; a.k = (a.k || 1) + 1; }
+    else { s.tx.unshift({ t: now, n, v, c }); if (s.tx.length > 120) s.tx.length = 120; }
+  }
+  const earn = (s, v, n, c) => { s.cash += v; s.stats.earned += v; stat(s, 'in', c, v); log(s, n, v, c); };
+  // Трата: деньги ушли насовсем. Вложение: деньги превратились в имущество
+  const spend = (s, v, n, c) => s.cash >= v ? (s.cash -= v, stat(s, 'out', c, v), log(s, n, -v, c), true) : false;
+  const invest = (s, v, n, c) => s.cash >= v ? (s.cash -= v, s.mon[0].inv += v, log(s, n, -v, c), true) : false;
+  function back(s, v, basis, n, c) { s.cash += v; s.mon[0].inv -= basis; if (v >= basis) stat(s, 'in', 'trade', v - basis); else stat(s, 'out', 'trade', basis - v); log(s, n, v, c); }
+  const PASSIVE = { rent: ['Аренда', 'realty'], mine: ['Майнинг', 'crypto'], stake: ['Проценты по Якорю', 'crypto'], dep: ['Проценты по вкладу', 'dep'], loan: ['Проценты по кредиту', 'loan'] };
+  // Доход капает непрерывно, а в выписку приходит раз в 10 дней одной суммой
+  function flush(s) { for (const k in s.acc) if (Math.abs(s.acc[k]) >= .01) { const [n, c] = PASSIVE[k] || [by[k].n, 'biz']; log(s, n, s.acc[k], c); } s.acc = {}; }
 
   // ---------- рынок ----------
   const book = (s, id) => s.st[id] || s.cr[id];
@@ -48,12 +68,12 @@ const Engine = (() => {
   }
   function buyAsset(s, id, money) {
     const b = book(s, id), q = affordable(s, id, Math.min(money, s.cash)); if (!(q > 0)) return null;
-    const c = quote(s, id, q).total; s.cash = Math.max(0, s.cash - c); b.q += q; b.cost += c; b.x += IMPACT * q / supply(id); return { q, c };
+    const c = quote(s, id, q).total; c > s.cash ? s.cash = 0 : s.cash -= c; s.mon[0].inv += c; log(s, 'Покупка: ' + by[id].n, -c, s.st[id] ? 'stock' : 'crypto'); b.q += q; b.cost += c; b.x += IMPACT * q / supply(id); return { q, c };
   }
   function sellAsset(s, id, part) {
     const b = book(s, id), q = b.q * part; if (!(q > 0)) return null;
     const c = quote(s, id, -q).total, basis = b.cost * part;
-    s.cash += c; b.x -= IMPACT * q / supply(id);
+    back(s, c, basis, 'Продажа: ' + by[id].n, s.st[id] ? 'stock' : 'crypto'); b.x -= IMPACT * q / supply(id);
     if (part >= 1) b.q = b.cost = 0; else { b.q -= q; b.cost -= basis; }
     return { q, c, profit: c - basis };
   }
@@ -73,11 +93,11 @@ const Engine = (() => {
     b.ups.forEach(i => { rev += D.UPS[i].rev || 0; cut += D.UPS[i].cut || 0; });
     for (const l of D.LINKS) if ((l.a === id || l.b === id) && linkOn(s, l)) { rev *= 1 + (l.rev || 0); cut += l.cut || 0; }
     rev *= 1 + .04 * D.SHELVES.filter(sh => shelfFull(s, sh)).length;
-    const econ = 1 + (s.macro - 1) * c.beta, news = s.mods.reduce((a, m) => m.b === id ? a * m.m : a, 1);
+    const econ = 1 + (s.macro - 1) * c.beta;
     const rating = .4 + .2 * b.rating, ad = b.ad > s.day ? 1.3 : 1;
-    const revenue = base * rev * econ * news * rating * ad * PRICE[b.price].rev * (1 + (s.macro - 1) * PRICE[b.price].econ); // в спад выигрывают низкие цены, на подъёме высокие
+    const revenue = base * rev * econ * rating * ad * PRICE[b.price].rev * (1 + (s.macro - 1) * PRICE[b.price].econ); // в спад выигрывают низкие цены, на подъёме высокие
     const cost = base * .55 * (1 + .1 * (b.team - 1)) * (1 - cut);
-    return { revenue, cost, profit: revenue - cost, econ, news };
+    return { revenue, cost, profit: revenue - cost, econ };
   }
   const openCost = id => by[id].cost;
   const growCost = (s, id, k = 1) => { let sum = 0; for (let i = 0; i < k; i++) sum += by[id].cost * .7 * 1.1 ** (s.biz[id].n - 1 + i); return sum; };
@@ -86,13 +106,12 @@ const Engine = (() => {
   const upCost = (id, i) => by[id].cost * D.UPS[i].k;
   const adCost = (s, id) => Math.max(by[id].p * 2, bizFlow(s, id).revenue * 3);
   const bizValue = (s, id) => s.biz[id].inv * .7;
-  const pay = (s, c) => s.cash >= c ? (s.cash -= c, true) : false;
-  function openBiz(s, id) { if (s.biz[id] || !pay(s, openCost(id))) return false; s.biz[id] = { n: 1, team: 1, price: 'mid', rating: 3, ups: [], ad: 0, inv: openCost(id) }; return true; }
-  function growBiz(s, id, k) { const c = growCost(s, id, k); if (k < 1 || !pay(s, c)) return false; s.biz[id].n += k; s.biz[id].inv += c; return true; }
-  function teamBiz(s, id) { const b = s.biz[id], c = teamCost(s, id); if (b.team >= 5 || !pay(s, c)) return false; b.team++; b.inv += c; return true; }
-  function upBiz(s, id, i) { const b = s.biz[id], c = upCost(id, i); if (b.ups.includes(i) || !pay(s, c)) return false; b.ups.push(i); b.inv += c; return true; }
-  function adBiz(s, id) { const b = s.biz[id]; if (b.ad > s.day || !pay(s, adCost(s, id))) return false; b.ad = s.day + 20; return true; }
-  function sellBiz(s, id) { const v = bizValue(s, id); s.cash += v; delete s.biz[id]; return v; }
+  function openBiz(s, id) { if (s.biz[id] || !invest(s, openCost(id), 'Открытие: ' + by[id].n, 'biz')) return false; s.biz[id] = { n: 1, team: 1, price: 'mid', rating: 3, ups: [], ad: 0, inv: openCost(id) }; return true; }
+  function growBiz(s, id, k) { const c = growCost(s, id, k); if (k < 1 || !invest(s, c, 'Расширение: ' + by[id].n, 'biz')) return false; s.biz[id].n += k; s.biz[id].inv += c; return true; }
+  function teamBiz(s, id) { const b = s.biz[id], c = teamCost(s, id); if (b.team >= 5 || !invest(s, c, 'Команда: ' + by[id].n, 'biz')) return false; b.team++; b.inv += c; return true; }
+  function upBiz(s, id, i) { const b = s.biz[id], c = upCost(id, i); if (b.ups.includes(i) || !invest(s, c, by[id].ups[i], 'biz')) return false; b.ups.push(i); b.inv += c; return true; }
+  function adBiz(s, id) { const b = s.biz[id]; if (b.ad > s.day || !spend(s, adCost(s, id), 'Реклама: ' + by[id].n, 'ads')) return false; b.ad = s.day + 20; return true; }
+  function sellBiz(s, id) { const v = bizValue(s, id); flush(s); back(s, v, s.biz[id].inv, 'Продажа: ' + by[id].n, 'biz'); delete s.biz[id]; return v; }
 
   // ---------- недвижимость ----------
   const REPAIR = 20, SALE = .95; // ремонт идёт 20 дней, продавец отдаёт 5% посредникам
@@ -118,12 +137,12 @@ const Engine = (() => {
   }
   function refreshOffers(s, all) { s.offers = all ? [] : s.offers.filter(o => o.till > s.day); while (s.offers.length < 7) s.offers.push(makeOffer(s)); }
   function buyProp(s, id) {
-    const o = s.offers.find(o => o.id === id); if (!o || !pay(s, o.ask)) return false;
+    const o = s.offers.find(o => o.id === id); if (!o || !invest(s, o.ask, 'Покупка: ' + o.k.toLowerCase(), 'realty')) return false;
     s.offers = s.offers.filter(x => x !== o);
     s.props.push({ id: o.id, d: o.d, k: o.k, m: o.m, c: o.c, a: o.a, paid: o.ask, mode: 'long', man: false }); return true;
   }
-  function fixProp(s, id) { const p = s.props.find(p => p.id === id), c = fixCost(s, p); if (p.fix || p.c > .995 || !pay(s, c)) return false; p.fix = s.day + REPAIR; p.paid += c; return true; }
-  function sellProp(s, id) { const p = s.props.find(p => p.id === id); if (p.fix) return null; const v = propValue(s, p) * SALE; s.cash += v; s.props = s.props.filter(x => x !== p); return { v, profit: v - p.paid }; }
+  function fixProp(s, id) { const p = s.props.find(p => p.id === id), c = fixCost(s, p); if (p.fix || p.c > .995 || !invest(s, c, 'Ремонт: ' + p.k.toLowerCase(), 'realty')) return false; p.fix = s.day + REPAIR; p.paid += c; return true; }
+  function sellProp(s, id) { const p = s.props.find(p => p.id === id); if (p.fix) return null; const v = propValue(s, p) * SALE; back(s, v, p.paid, 'Продажа: ' + p.k.toLowerCase(), 'realty'); s.props = s.props.filter(x => x !== p); return { v, profit: v - p.paid }; }
 
   // ---------- деньги ----------
   const keyRate = s => D.PHASES[s.phase].rate;
@@ -131,9 +150,12 @@ const Engine = (() => {
   const depRate = s => keyRate(s) * .3;
   const rigCost = s => D.RIG.cost * 1.04 ** s.rigs;
   const rigFlow = s => s.rigs * (D.RIG.btc * price(s, 'BTC') - D.RIG.power);
-  function flows(s) {
-    let biz = 0, rent = 0; for (const id in s.biz) biz += bizFlow(s, id).profit; for (const p of s.props) rent += propRent(s, p);
+  function flows(s, dt) { // с dt ещё и записывает прошедшее в итоги месяца
+    let biz = 0, rent = 0; const add = (k, v) => { if (dt && v) s.acc[k] = (s.acc[k] || 0) + v * dt; }, st = (side, c, v) => { if (dt && v) stat(s, side, c, v * dt); };
+    for (const id in s.biz) { const f = bizFlow(s, id); biz += f.profit; add(id, f.profit); st('in', 'biz', f.revenue); st('out', 'biz', f.cost); }
+    for (const p of s.props) rent += propRent(s, p);
     const mine = rigFlow(s), stake = s.cr.STB.q * price(s, 'STB') * by.STB.stake / MONTH, dep = s.dep * depRate(s) / MONTH, loan = -s.loan * loanRate(s) / MONTH;
+    if (dt) { add('rent', rent); add('mine', mine); add('stake', stake); add('dep', dep); add('loan', loan); st('in', 'realty', rent); st('in', 'crypto', s.rigs * D.RIG.btc * price(s, 'BTC') + stake); st('out', 'crypto', s.rigs * D.RIG.power); st('in', 'dep', dep); st('out', 'loan', -loan); }
     return { biz, rent, mine, stake, dep, loan, total: biz + rent + mine + stake + dep + loan };
   }
   function parts(s) {
@@ -145,15 +167,16 @@ const Engine = (() => {
   function netWorth(s) { const p = parts(s); return p.cash + p.biz + p.stocks + p.crypto + p.realty + p.style - p.loan + (s.hold ? s.hold.paid : 0); }
   const itemOf = k => { const sh = D.SHELVES.find(x => k.startsWith(x.id)); return sh.it[+k.slice(sh.id.length)]; };
   const loanLimit = s => Math.max(500, (netWorth(s) + s.loan) * Math.min(.6, .35 + status(s) * .001));
-  function borrow(s, v) { v = Math.min(v, loanLimit(s) - s.loan); if (!(v > 0)) return false; s.loan += v; s.cash += v; return true; }
-  function repay(s, v) { v = Math.min(v, s.loan, s.cash); if (!(v > 0)) return false; s.loan -= v; s.cash -= v; if (s.loan < .01) s.loan = 0; return true; }
-  function deposit(s, v) { v = clamp(v, -s.dep, s.cash); s.dep += v; s.cash -= v; return v !== 0; }
-  function buyRig(s, k = 1) { let n = 0; while (n < k && pay(s, rigCost(s))) { s.rigs++; n++; } return n > 0; }
-  function buyItem(s, k) { if (s.items.includes(k) || !pay(s, itemOf(k)[1])) return false; s.items.push(k); return true; }
-  function sellItem(s, k) { if (!s.items.includes(k)) return false; s.items = s.items.filter(x => x !== k); s.cash += itemOf(k)[1] * .8; return true; }
+  function borrow(s, v) { v = Math.min(v, loanLimit(s) - s.loan); if (!(v > 0)) return false; s.loan += v; s.cash += v; log(s, 'Взяли кредит', v, 'loan'); return true; }
+  function repay(s, v) { v = Math.min(v, s.loan, s.cash); if (!(v > 0)) return false; s.loan -= v; s.cash -= v; log(s, 'Погашение кредита', -v, 'loan'); if (s.loan < .01) s.loan = 0; return true; }
+  function deposit(s, v) { v = clamp(v, -s.dep, s.cash); if (!v) return false; s.dep += v; s.cash -= v; log(s, v > 0 ? 'Перевод на вклад' : 'Снятие со вклада', -v, 'dep'); return true; }
+  function buyRig(s, k = 1) { let n = 0; while (n < k && invest(s, rigCost(s), 'Майнинг-машины', 'crypto')) { s.rigs++; n++; } return n > 0; }
+  function sellRigs(s) { const v = s.rigs * D.RIG.cost * .5; if (!v) return 0; back(s, v, v, 'Продажа майнинг-машин', 'crypto'); s.rigs = 0; return v; }
+  function buyItem(s, k) { if (s.items.includes(k) || !spend(s, itemOf(k)[1], itemOf(k)[0], 'shop')) return false; s.items.push(k); return true; }
+  function sellItem(s, k) { if (!s.items.includes(k)) return false; s.items = s.items.filter(x => x !== k); earn(s, itemOf(k)[1] * .8, 'Продажа: ' + itemOf(k)[0], 'shop'); return true; }
   const tapPay = s => D.JOBS[s.job].pay + Math.max(0, flows(s).biz) * .004;
-  function work(s) { const v = tapPay(s); s.cash += v; s.stats.taps++; s.stats.earned += v; return v; }
-  function promote(s) { const j = D.JOBS[s.job + 1]; if (!j || !pay(s, j.cost)) return false; s.job++; return true; }
+  function work(s) { const v = tapPay(s); s.stats.taps++; earn(s, v, 'Зарплата', 'work'); return v; }
+  function promote(s) { const j = D.JOBS[s.job + 1]; if (!j || !spend(s, j.cost, 'Обучение: ' + j.n.toLowerCase(), 'edu')) return false; s.job++; return true; }
 
   // ---------- перекуп ----------
   function newFlip(s) {
@@ -166,13 +189,12 @@ const Engine = (() => {
   const haggleChance = s => clamp(.6 + status(s) * .001 - (s.flip ? s.flip.tries * .15 : 0), .1, .85);
   function haggle(s) { const f = s.flip; if (!f) return null; if (R() < haggleChance(s)) { f.ask = sig(f.ask * rnd(.86, .94)); f.tries++; return true; } dropFlip(s); return false; }
   function dropFlip(s) { s.flip = null; s.flipAt = s.day + .8; }
-  function takeFlip(s) { const f = s.flip; if (!f || s.hold || !pay(s, f.ask)) return false; s.hold = { n: f.n, paid: f.ask, real: f.real, at: s.day + 1.5 }; dropFlip(s); return true; }
+  function takeFlip(s) { const f = s.flip; if (!f || s.hold || !invest(s, f.ask, f.n, 'flip')) return false; s.hold = { n: f.n, paid: f.ask, real: f.real, at: s.day + 1.5 }; dropFlip(s); return true; }
 
   // ---------- время ----------
-  function say(s, t, kind) { s.news.unshift({ d: Math.floor(s.day), t, k: kind || 'news' }); s.news.length = Math.min(s.news.length, 30); }
   function stepPhase(s, dt) {
     const p = D.PHASES[s.phase]; s.macro += (p.m - s.macro) * .05 * dt;
-    if (s.day >= s.phaseEnd) { s.phase = p.next; const n = D.PHASES[s.phase]; s.phaseEnd = s.day + rnd(...n.len); say(s, 'Экономика: ' + n.n.toLowerCase() + '. ' + n.t, 'econ'); }
+    if (s.day >= s.phaseEnd) { s.phase = p.next; const n = D.PHASES[s.phase]; s.phaseEnd = s.day + rnd(...n.len); }
   }
   function stepMarket(s, dt) {
     const q = Math.sqrt(dt), slow = (f, cap) => Math.max(0, 1 - Math.log(f) / Math.log(cap));
@@ -185,34 +207,28 @@ const Engine = (() => {
     for (const c of D.COINS) {
       const a = s.cr[c.id]; a.f *= 1 + c.up * slow(a.f, 8) * dt;
       a.x += -a.x * (c.stake ? .3 : .004) * dt + c.vol * q * gauss() - c.vol ** 2 / 2 * dt; // почти случайное блуждание: дно не обязано отскочить
-      if (c.meme && R() < .003 * dt) { a.x -= 2; say(s, c.n + ' обвалился: создатели продали свою долю', 'bad'); }
+      if (c.meme && R() < .003 * dt) a.x -= 2;
     }
     for (const d of D.DIST) { const a = s.dist[d.id]; a.f *= 1 + .0002 * slow(a.f, 4) * dt; a.x += ((s.macro - 1) * .7 - a.x) * .015 * dt + d.vol * q * gauss(); }
   }
-  function stepNews(s) {
-    s.newsAt = s.day + rnd(7, 16);
-    const n = pick(D.NEWS); say(s, n.t, (n.j || n.m - 1) > 0 ? 'good' : 'bad');
-    if (n.j) { for (const c of D.STOCKS) if (c.id === n.st || (!n.st && c.sec === n.s)) s.st[c.id].x += n.j; if (n.c) s.cr[n.c].x += n.j; if (n.d) s.dist[n.d].x += n.j; }
-    if (n.b) s.mods.push({ b: n.b, m: n.m, till: s.day + 25, t: n.t });
-  }
   function dividends(s) {
     let sum = 0;
-    for (const c of D.STOCKS) { const a = s.st[c.id], own = controls(s, c.id), k = own ? { grow: 0, mid: 1, pay: 2 }[a.pol] : 1; sum += a.q * c.p * a.f * c.div * k; a.an = sig(a.f * rnd(.92, 1.08)); }
-    if (sum > 0) { s.cash += sum; s.stats.divs += sum; s.stats.earned += sum; s.lastDiv = sum; say(s, 'Дивиденды пришли', 'div'); s.news[0].v = sum; }
+    for (const c of D.STOCKS) { const a = s.st[c.id], own = controls(s, c.id), k = own ? { grow: 0, mid: 1, pay: 2 }[a.pol] : 1, v = a.q * c.p * a.f * c.div * k; if (v > 0) { sum += v; earn(s, v, 'Дивиденды: ' + c.n, 'stock'); } a.an = sig(a.f * rnd(.92, 1.08)); }
+    s.stats.divs += sum;
     return sum;
   }
   const every = (s, dt, k) => Math.floor((s.day + 1e-9) / k) > Math.floor((s.day - dt + 1e-9) / k);
   // Возвращает список того, что стоит показать всплывающим сообщением
   function tick(s, dt, offline) {
-    const out = [], top = s.news[0]; s.day += dt;
+    const out = []; s.day += dt;
     stepPhase(s, dt); stepMarket(s, dt);
-    if (s.day >= s.newsAt) stepNews(s);
-    if (s.mods.length) s.mods = s.mods.filter(m => m.till > s.day);
     for (const id in s.biz) { const b = s.biz[id]; b.rating = clamp(b.rating + (targetRate(b) - b.rating) * .06 * dt, 1, 5); }
-    for (const p of s.props) if (p.fix && s.day >= p.fix) { p.c = 1; delete p.fix; say(s, `${p.k}, ${p.a}: ремонт закончен`, 'good'); }
+    for (const p of s.props) if (p.fix && s.day >= p.fix) { p.c = 1; delete p.fix; out.push({ k: 'fix', n: p.k }); }
     for (const p of s.props) if (!p.man && !p.fix && p.mode !== 'off') p.c = Math.max(.3, p.c - (p.mode === 'day' ? .0009 : .0003) * dt);
-    const f = flows(s); s.cash += f.total * dt; if (f.total > 0) s.stats.earned += f.total * dt;
+    const f = flows(s, dt); s.cash += f.total * dt; if (f.total > 0) s.stats.earned += f.total * dt;
     if (s.cash < 0) { s.loan -= s.cash; s.cash = 0; } // не хватило на расходы: банк добавил в кредит
+    if (every(s, dt, MONTH)) { s.mon.unshift(month(s)); s.mon.length = Math.min(s.mon.length, 6); }
+    if (!offline && every(s, dt, 10)) flush(s);
     if (every(s, dt, MONTH)) { const v = dividends(s); if (v) out.push({ k: 'div', v }); }
     if (every(s, dt, 5)) refreshOffers(s);
     if (every(s, dt, .5)) for (const c of [...D.STOCKS, ...D.COINS]) { const a = book(s, c.id); a.h.push(sig(price(s, c.id))); if (a.h.length > 61) a.h.shift(); }
@@ -222,34 +238,35 @@ const Engine = (() => {
       s.nw.push(sig(netWorth(s))); if (s.nw.length > 120) s.nw = s.nw.filter((_, i) => i % 2 === 1 || i === s.nw.length - 1);
     }
     if (s.hold && s.day >= s.hold.at) {
-      const h = s.hold, v = h.real, profit = v - h.paid; s.hold = null; s.cash += v; s.stats.flips++; s.stats.flipProfit += profit;
-      say(s, h.n + ': продано', profit >= 0 ? 'good' : 'bad'); s.news[0].v = profit; out.push({ k: 'flip', n: h.n, v: profit });
+      const h = s.hold, v = h.real, profit = v - h.paid; s.hold = null; back(s, v, h.paid, 'Продажа: ' + h.n, 'flip'); s.stats.flips++; s.stats.flipProfit += profit;
+      out.push({ k: 'flip', n: h.n, v: profit });
     }
     if (!s.flip && !s.hold && s.day >= s.flipAt) newFlip(s);
-    if (!offline && !s.ev && s.day >= s.evAt) newEvent(s);
-    if (s.news[0] !== top && !out.length && !offline) out.push({ k: 'news', t: s.news[0].t, kind: s.news[0].k });
     return out;
-  }
-  function newEvent(s) {
-    const list = D.EVENTS.map((e, i) => ({ e, i })).filter(({ e }) => !e.need || (e.need === 'biz' ? Object.keys(s.biz).length : s.props.length));
-    const { e, i } = pick(list); s.evAt = s.day + rnd(25, 50);
-    s.ev = { i, b: e.need === 'biz' ? pick(Object.keys(s.biz)) : null, unit: sig(Math.max(40, flows(s).total)) };
-  }
-  function answer(s, k) {
-    const { i, b, unit } = s.ev, o = D.EVENTS[i].o[k]; let r = o; if (o.p) r = R() < o.p ? o.ok : o.bad;
-    const money = (r.x || 0) * unit;
-    if (money < 0 && !o.p && s.cash < -money) return { poor: true };
-    s.cash = Math.max(0, s.cash + money); if (r.rate && s.biz[b]) s.biz[b].rating = clamp(s.biz[b].rating + r.rate, 1, 5);
-    if (r.st) s.fame += r.st; if (r.wear) s.props.forEach(p => p.c = Math.max(.3, p.c - r.wear));
-    s.ev = null; say(s, r.r, money < 0 ? 'bad' : 'news'); if (money) s.news[0].v = money; return { t: r.r, money };
   }
   // Сколько мира прошло, пока игра была закрыта
   function catchUp(s, now = Date.now()) {
     const sec = clamp((now - s.saved) / 1000, 0, OFFLINE_H * 3600), days = sec / DAY; s.saved = now;
     if (days < .1) return null;
     const a = { cash: s.cash, nw: netWorth(s), loan: s.loan }, st = { ...s.stats }, dt = Math.min(.5, days); let n = Math.floor(days / dt);
-    while (n--) tick(s, dt, true);
+    while (n--) tick(s, dt, true); flush(s);
     return { sec, days, cash: s.cash - a.cash, nw: netWorth(s) - a.nw, divs: s.stats.divs - st.divs, loan: s.loan - a.loan };
+  }
+
+  // ---------- куда вложить ----------
+  // До трёх понятных предложений по карману. Если денег ни на что нет, ближайшая покупка с полосой накопления
+  function ideas(s) {
+    const o = [];
+    // Советуем покупки, заметные для кошелька: миллиардеру не предлагаем ещё одну кофейню
+    const can = D.BIZ.map(c => { const own = s.biz[c.id]; return { k: 'biz', id: c.id, q: own ? growCost(s, c.id) : c.cost, p: own ? bizFlow(s, c.id).profit / own.n : c.p, own: !!own }; }).filter(x => x.p > 0 && x.q <= s.cash);
+    const big = can.filter(x => x.q > s.cash * .02), b = big.length ? big.sort((x, y) => x.q / x.p - y.q / y.p)[0] : can.sort((x, y) => y.q - x.q)[0];
+    if (b) o.push(b);
+    const a = D.STOCKS.map(c => ({ k: 'stock', id: c.id, gap: s.st[c.id].an * c.p / price(s, c.id) - 1 })).filter(x => share(s, x.id) < 1).sort((x, y) => y.gap - x.gap)[0];
+    if (a && a.gap > .06 && s.cash >= 100) o.push(a);
+    const h = s.offers.filter(x => x.ask <= s.cash && x.ask > s.cash * .01).map(x => ({ k: 'offer', id: x.id, q: x.ask, gap: 1 - x.ask / propValue(s, x) })).sort((x, y) => y.gap - x.gap)[0];
+    if (h && h.gap > 0) o.push(h);
+    if (!o.length) { const n = D.BIZ.map(c => ({ k: 'biz', id: c.id, q: s.biz[c.id] ? growCost(s, c.id) : c.cost, p: c.p, own: !!s.biz[c.id], wait: 1 })).sort((x, y) => x.q - y.q)[0]; o.push(n); }
+    return o;
   }
 
   // ---------- цели ----------
@@ -260,12 +277,12 @@ const Engine = (() => {
       status: () => status(s), control: () => D.STOCKS.filter(c => controls(s, c.id)).length, shelves: () => D.SHELVES.filter(x => shelfFull(s, x)).length }[k]();
   }
   const openGoals = s => D.GOALS.filter(g => !s.goals.includes(g.id)).slice(0, 3);
-  function claim(s, id) { const g = D.GOALS.find(g => g.id === id); if (!g || s.goals.includes(id) || metric(s, g.k) < g.v) return 0; s.goals.push(id); s.cash += g.r; return g.r; }
+  function claim(s, id) { const g = D.GOALS.find(g => g.id === id); if (!g || s.goals.includes(id) || metric(s, g.k) < g.v) return 0; s.goals.push(id); earn(s, g.r, 'Награда за цель', 'goal'); return g.r; }
 
   return { DAY, MONTH, REPAIR, SALE, OFFLINE_H, PRICE, by, newGame, fill, tick, catchUp, price, share, controls, supply, quote, affordable, buyAsset, sellAsset, book, maxShare,
     bizFlow, openCost, growCost, growMax, teamCost, upCost, adCost, bizValue, targetRate, step, nextStep, linkOn, openBiz, growBiz, teamBiz, upBiz, adBiz, sellBiz,
     meter, propValue, propRent, fixCost, distCount, buyProp, fixProp, sellProp, flows, parts, netWorth, loanRate, depRate, loanLimit, borrow, repay, deposit,
     rigCost, rigFlow, buyRig, itemOf, buyItem, sellItem, shelfFull, status, statusRow, tapPay, work, promote, haggleChance, haggle, dropFlip, takeFlip,
-    answer, metric, openGoals, claim };
+    sellRigs, ideas, metric, openGoals, claim };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

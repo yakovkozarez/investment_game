@@ -21,7 +21,15 @@ t('мир не ломается за 60 000 дней', () => {
   for (const c of D.STOCKS) A.ok(E.price(s, c.id) > c.p * .3 && E.price(s, c.id) < c.p * 40, c.id + ' ' + E.price(s, c.id)); console.log('сохранение', (j.length / 1024 | 0) + ' КБ');
 });
 t('пустое сохранение дополняется новыми активами', () => { const s = E.newGame(); delete s.st.ROBO; E.fill(s); A.ok(E.price(s, 'ROBO') > 0); });
-t('цели и события', () => { const s = E.newGame(); for (let i = 0; i < 12; i++) E.work(s); A.equal(E.claim(s, 'tap'), 150); A.equal(E.claim(s, 'tap'), 0); while (!s.ev) E.tick(s, .5); A.ok(E.answer(s, 1).t); });
+t('цели', () => { const s = E.newGame(); for (let i = 0; i < 12; i++) E.work(s); A.equal(E.claim(s, 'tap'), 150); A.equal(E.claim(s, 'tap'), 0); });
+t('выписка сходится с балансом', () => {
+  const s = rich(1e6), sum = () => s.tx.reduce((a, x) => a + x.v, 0) + Object.values(s.acc).reduce((a, v) => a + v, 0);
+  E.openBiz(s, 'taxi'); E.buyAsset(s, 'TRAM', 1e5); E.buyAsset(s, 'BTC', 1e4); E.deposit(s, 1e5); E.borrow(s, 2e5); E.buyRig(s, 3); E.buyItem(s, 'watch0'); E.work(s); E.buyProp(s, s.offers.sort((a, b) => a.ask - b.ask)[0].id);
+  for (let i = 0; i < 350; i++) E.tick(s, .1); E.sellAsset(s, 'BTC', .5); E.sellRigs(s); E.sellBiz(s, 'taxi'); E.repay(s, 1e4); E.deposit(s, -s.dep);
+  A.ok(Math.abs(1e6 + sum() - s.cash) < 1, 'расхождение ' + (1e6 + sum() - s.cash)); A.ok(s.mon.length === 2 && s.mon[1].in.biz > 0 && s.mon[1].out.biz > 0);
+});
+t('сохранение первой версии открывается', () => { const s = E.newGame(); for (const k of ['tx', 'acc', 'mon']) delete s[k]; Object.assign(s, { news: [{ t: 'x' }], ev: { i: 0 }, mods: [] }); E.fill(s); for (let i = 0; i < 700; i++) E.tick(s, .1); A.equal(s.ev, undefined); A.ok(s.mon.length > 1); });
+t('всегда есть куда вложить', () => { for (const v of [5, 1e4, 1e9]) { const s = rich(v); A.ok(E.ideas(s).length >= 1); } });
 t('ремонт занимает время и блокирует продажу', () => {
   const s = rich(1e7); E.buyProp(s, s.offers[0].id); const p = s.props[0]; p.c = .5; A.ok(E.fixProp(s, p.id)); A.equal(E.sellProp(s, p.id), null); A.equal(E.propRent(s, p), 0);
   while (p.fix) E.tick(s, .5, true); A.equal(p.c > .99, true); A.ok(E.sellProp(s, p.id).v > 0);
