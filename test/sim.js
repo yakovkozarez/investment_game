@@ -11,7 +11,7 @@ for (let sec = 0; sec < H * 3600; sec++) {
       if (!s.biz[c.id]) o.push([c.cost / c.p, c.cost, () => E.openBiz(s, c.id)]);
       else { const b = s.biz[c.id], g = E.growCost(s, c.id), f = E.bizFlow(s, c.id, true).profit / b.n; if (f > 0) o.push([g / f, g, () => E.growBiz(s, c.id, 1)]);
         if (b.team < 4) o.push([E.teamCost(s, c.id) / (b.n * c.p * .13), E.teamCost(s, c.id), () => E.teamBiz(s, c.id)]);
-        D.UPS.forEach((u, i) => { if (!b.ups.includes(i)) o.push([E.upCost(c.id, i) / (b.n * c.p * [.55, .18, .27, 1.33][i]), E.upCost(c.id, i), () => E.upBiz(s, c.id, i)]); }); } }
+        D.UPS.forEach((u, i) => { if (!b.ups.includes(i)) o.push([E.upCost(c.id, i, b) / (b.n * c.p * [.55, .18, .27, 1.33][i]), E.upCost(c.id, i, b), () => E.upBiz(s, c.id, i)]); }); } }
     const near = o.filter(x => x[1] < Math.max(s.cash * 6, 2000)).sort((a, b) => a[0] - b[0]); if (near[0] && near[0][1] <= s.cash) near[0][2]();
     if (D.JOBS[s.job + 1] && sec < 3600 && D.JOBS[s.job + 1].cost < s.cash * .5) E.promote(s);
   }

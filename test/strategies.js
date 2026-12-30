@@ -12,7 +12,7 @@ const S = {
   'дома: сдавать': s => { const o = s.offers.find(o => o.ask < s.cash && o.ask < E.propValue(s, o)); if (o) E.buyProp(s, o.id); },
   'дома: купил, починил, продал': s => { for (const p of [...s.props]) { E.fixProp(s, p.id); if (p.c > .995) E.sellProp(s, p.id); } const o = s.offers.filter(o => o.ask + E.fixCost(s, o) < s.cash * .98 && (E.propValue(s, { ...o, c: 1 }) * E.SALE) > (o.ask + E.fixCost(s, o)) * 1.02)[0]; if (o) E.buyProp(s, o.id); },
   'перекуп': s => { const f = s.flip; if (!f || s.hold) return; f.ask < (f.lo + f.hi) / 2 * .97 ? E.takeFlip(s) : E.dropFlip(s); },
-  'бизнес: только расширение': (s, i) => { if (i % 5) return; let b = null; for (const c of D.BIZ) { const o = !s.biz[c.id], q = o ? c.cost : E.growCost(s, c.id), g = o ? c.p : E.bizFlow(s, c.id).profit / s.biz[c.id].n, r = q / g; if (g > 0 && q < s.cash && (!b || r < b[0])) b = [r, o, c.id]; } if (b) b[1] ? E.openBiz(s, b[2]) : E.growBiz(s, b[2], 1); },
+  'бизнес: расширение и масштаб': (s, i) => { if (i % 5) return; for (const id in s.biz) if (E.canLevel(s, id) && E.levelCost(s, id) < s.cash) E.levelUp(s, id); let b = null; for (const c of D.BIZ) { const o = !s.biz[c.id], q = o ? c.cost : E.growCost(s, c.id), g = o ? c.p : E.bizFlow(s, c.id).profit / s.biz[c.id].n, r = q / g; if (g > 0 && q < s.cash && (!b || r < b[0])) b = [r, o, c.id]; } if (b) b[1] ? E.openBiz(s, b[2]) : E.growBiz(s, b[2], 1); },
 };
 const med = a => a.sort((x, y) => x - y)[a.length >> 1];
 for (const start of [1e5, 1e8, 1e11]) { console.log(`\nстарт $${start.toExponential(0)}, ${H} ч игры, во сколько раз вырос капитал (медиана, худший, лучший)`);
