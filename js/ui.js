@@ -46,7 +46,17 @@
   const delta = (a, b) => { const v = a / b - 1; return `<span class="${tone(v)}">${pct(v, 1)}</span>`; };
 
   const unit = (c, b) => [c.unit, ['город', 'города', 'городов'], ['страна', 'страны', 'стран']][b.lv || 0], ideas = x => x.map(i => i.wait ? idea(i) : `<div class="list">${idea(i)}</div>`).join('');
-  let charts = {};
+  // Друзья, место среди игроков и оформление приходят с сервера. Имена чужие, поэтому экранируем
+  const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), skin = () => S.skin && Net.info?.perks.includes(S.skin) ? 'skin ' + S.skin : '';
+  function friends() {
+    const f = Net.info; if (!f) return ''; const L = [...f.friends.map(x => ({ n: esc(x.n), v: x.v })), { n: '<b>Вы</b>', v: E.netWorth(S), me: 1 }].sort((a, b) => b.v - a.v);
+    return card('Друзья', `${f.friends.length ? `<div class="list">${L.map((x, i) => `<div class="item" style="min-height:52px;${x.me ? 'background:var(--soft)' : ''}"><b style="width:24px" class="${x.me ? '' : 'dim'}">${i + 1}</b><span class="g">${x.n}</span><b class="nw">${money(x.v)}</b></div>`).join('')}</div>` : '<p class="dim">Позовите друга, и вы увидите капитал друг друга.</p>'}${f.rank ? `<div class="facts">${fact('Ваше место среди всех игроков', `${loc(f.rank.place, 0)} из ${loc(f.rank.of, 0)}`)}</div>` : ''}${f.invite ? btn('Позвать друга', 'invite', {}, true, 'b full') : ''}`);
+  }
+  function skins() {
+    const f = Net.info; if (!f || !(f.shop.length || f.perks.length)) return ''; const all = f.shop.length ? f.shop : [{ id: 'gold', n: 'Золотая карта', t: 'Золотое оформление счёта на главной' }, { id: 'black', n: 'Чёрная карта', t: 'Чёрное оформление счёта на главной' }].filter(x => f.perks.includes(x.id));
+    return card('Оформление счёта', `<div class="list">${all.map(x => `<div class="item"><span class="g"><b>${x.n}</b><span class="sm dim">${x.t}</span></span>${f.perks.includes(x.id) ? btn(S.skin === x.id ? 'Снять' : 'Поставить', 'skin', { id: x.id }) : btn(x.stars + ' ⭐', 'stars', { id: x.id }, !paying, 'b')}</div>`).join('')}</div><p class="sm dim">Покупается за звёзды Телеграма. На доход в игре не влияет.</p>`);
+  }
+  let charts = {}, paying = false;
   function chart(id, data, days) {
     const lo = Math.min(...data), hi = Math.max(...data), k = hi - lo || hi * .01 || 1, n = Math.max(1, data.length - 1);
     charts[id] = { data, days };
@@ -80,7 +90,7 @@
       const nw = E.netWorth(S), f = E.flows(S), p = E.parts(S), m = S.mon[0], inc = sum(m.in), out = sum(m.out), k = Math.max(inc, out, 1), inv = p.biz + p.stocks + p.crypto + p.realty + p.art + p.club + p.fund;
       const list = [...D.RICH.map(r => ({ n: r[0], v: r[1] })), { n: 'Вы', v: nw, me: 1 }].sort((a, b) => b.v - a.v), me = list.findIndex(x => x.me), from = Math.max(0, Math.min(list.length - 5, me - 2)), goals = E.openGoals(S), CS = Object.keys(S.biz).filter(id => S.biz[id].cs), ID = Object.keys(S.biz).filter(id => !S.biz[id].cs && Craft.idle(S, id)).sort((a, b) => E.caseUnit(S, b) - E.caseUnit(S, a)).slice(0, 3);
       return `<header class="top"><h1 style="font-size:20px">Капитал</h1><button class="rd" ${act('sheet', { k: 'gear' })} aria-label="Настройки">${ic('gear')}</button></header>
-        <section class="hero"><span class="dim">Ваш капитал</span><span class="big">${money(nw)}</span><span>${perDay(f.total)}</span></section>
+        <section class="hero ${skin()}"><span class="dim">Ваш капитал</span><span class="big">${money(nw)}</span><span>${perDay(f.total)}</span></section>
         <div class="quick">${[['earn', 'Заработать', 'go', { id: 'earn' }], ['invest', 'Вложить', 'go', { id: 'invest' }], ['safe', 'Вклад', 'sheet', { k: 'dep' }], ['loan', 'Кредит', 'sheet', { k: 'loan' }]].map(([i, t, a, o]) => `<button ${act(a, o)}><span>${ic(i)}</span><span>${t}</span></button>`).join('')}</div>
         ${CS.length ? card('Нужно ваше решение', `<div class="list">${CS.map(id => row(dot('biz', id), E.caseOf(S, id).t, E.by[id].n, '', '<span class="bad">выручка −25%</span>', act('sheet', { k: 'case', id }))).join('')}</div>`) : ''}
         ${card('Счета', `<div class="list">${row(dot('cash'), 'Карта', 'Свободные деньги', money(S.cash), '', act('go', { id: 'hist' }))}${row(dot('dep'), 'Вклад', `${pct(E.depRate(S), 0, 2)} за 30 дней`, money(S.dep), '', act('sheet', { k: 'dep' }))}${row(dot('stock', 'invest'), 'Вложения', 'Бизнес, дома, акции, искусство', money(inv), '', act('go', { id: 'invest' }))}${p.style ? row(dot('shop'), 'Вещи', E.statusRow(S)[1], money(p.style), '', act('go', { id: 'shop' })) : ''}${S.loan ? row(dot('loan'), 'Кредит', `${pct(E.loanRate(S), 0, 2)} за 30 дней`, `<span class="bad">${money(-S.loan)}</span>`, '', act('sheet', { k: 'loan' })) : ''}</div>`)}
@@ -89,7 +99,7 @@
         ${card('Куда вложить', ideas(E.ideas(S)), more('Все варианты', 'go', { id: 'invest' }))}
         ${card('Последние операции', S.tx.length ? `<div class="list">${S.tx.slice(0, 5).map(op).join('')}</div>` : '<p class="dim">Операций пока нет. Нажмите «Заработать», и здесь появится первая зарплата.</p>', S.tx.length ? more('Все', 'go', { id: 'hist' }) : '')}
         ${card('За этот месяц', `<div class="stack"><div><div class="row sb"><span>Доходы</span><b class="nw good">${money(inc, 1)}</b></div>${bar(inc / k, 'var(--good)')}</div><div><div class="row sb"><span>Траты</span><b class="nw">${money(-out)}</b></div>${bar(out / k, 'var(--ink)')}</div></div>`, more('Подробнее', 'go', { id: 'hist' }))}
-        ${card('Богачи города', `<div class="list">${list.slice(from, from + 5).map((x, i) => `<div class="item" style="min-height:52px;${x.me ? 'background:var(--soft)' : ''}"><b style="width:24px" class="${x.me ? '' : 'dim'}">${from + i + 1}</b><span class="g">${x.me ? '<b>Вы</b>' : x.n}</span><b class="nw">${money(x.v)}</b></div>`).join('')}</div>`)}`;
+        ${card('Богачи города', `<div class="list">${list.slice(from, from + 5).map((x, i) => `<div class="item" style="min-height:52px;${x.me ? 'background:var(--soft)' : ''}"><b style="width:24px" class="${x.me ? '' : 'dim'}">${from + i + 1}</b><span class="g">${x.me ? '<b>Вы</b>' : x.n}</span><b class="nw">${money(x.v)}</b></div>`).join('')}</div>`)}${friends()}`;
     },
     invest() {
             const L = PRODUCTS(), all = L.reduce((a, x) => a + x[4], 0), day = L.reduce((a, x) => a + x[5], 0), ph = D.PHASES[S.phase];
@@ -120,7 +130,7 @@
     shop() {
       const v = E.status(S), r = E.statusRow(S), nx = D.STATUS.find(x => x[0] > v);
       return top('Вещи', 1) + card(r[1], `${nx ? bar(v / nx[0]) + `<p class="dim">Ещё ${nx[0] - v} ${word(nx[0] - v, ['очко', 'очка', 'очков'])} статуса до «${nx[1]}»</p>` : ''}<p class="sm dim">Вещи дают статус. С ним легче торговаться и банк даёт больше в кредит. Соберёте весь набор, и выручка бизнесов вырастет на 4%.</p>`)
-        + D.SHELVES.map(sh => card(sh.n, `<div class="shelf">${sh.it.map((it, i) => { const k = sh.id + i, own = S.items.includes(k); return `<div class="thing">${Thing(sh.id, i)}<div><b>${it[0]}</b><br><span class="sm ${own ? 'good' : 'dim'}">${own ? 'Ваше' : 'Статус +' + it[2]}</span></div>${own ? btn(sure === k ? 'Точно продать?' : `Продать за ${money(it[1] * .8)}`, 'itemsell', { id: k }) : btn(money(it[1]), 'item', { id: k }, S.cash >= it[1], 'b')}</div>`; }).join('')}</div>`, E.shelfFull(S, sh) ? '<b class="good">Собрано</b>' : '')).join('');
+        + D.SHELVES.map(sh => card(sh.n, `<div class="shelf">${sh.it.map((it, i) => { const k = sh.id + i, own = S.items.includes(k); return `<div class="thing">${Thing(sh.id, i)}<div><b>${it[0]}</b><br><span class="sm ${own ? 'good' : 'dim'}">${own ? 'Ваше' : 'Статус +' + it[2]}</span></div>${own ? btn(sure === k ? 'Точно продать?' : `Продать за ${money(it[1] * .8)}`, 'itemsell', { id: k }) : btn(money(it[1]), 'item', { id: k }, S.cash >= it[1], 'b')}</div>`; }).join('')}</div>`, E.shelfFull(S, sh) ? '<b class="good">Собрано</b>' : '')).join('') + skins();
     },
     biz() {
       const own = D.BIZ.filter(b => S.biz[b.id]), nxt = D.BIZ.filter(b => !S.biz[b.id]);
@@ -243,6 +253,9 @@
     promote: () => ok(E.promote(S), 'Новая должность: ' + D.JOBS[S.job].n.toLowerCase()), flip: () => ok(E.takeFlip(S)), noflip: () => E.dropFlip(S), haggle: () => { const r = E.haggle(S); toast(r ? 'Уступили: теперь ' + money(S.flip.ask) : 'Продавец отказался и ушёл', r ? 'buy' : 'no'); },
     dep: d => ok(E.deposit(S, d.v < 0 ? -S.dep : S.cash * d.v), d.v < 0 ? 'Деньги на карте' : 'Деньги на вкладе'), loan: d => ok(E.borrow(S, (E.loanLimit(S) - S.loan) * d.v), 'Кредит зачислен на карту'), repay: () => ok(E.repay(S, S.loan), S.loan ? 'Часть долга погашена' : 'Кредит погашен'),
     open: d => ok(E.openBiz(S, d.id), E.by[d.id].n + ': открыто'), grow: d => ok(E.growBiz(S, d.id, +d.v)), price: d => { S.biz[d.id].price = d.v; }, team: d => ok(E.teamBiz(S, d.id)), ad: d => ok(E.adBiz(S, d.id)), up: d => ok(E.upBiz(S, d.id, +d.v)),
+    invite: () => TG.share(Net.info.invite, 'Строю своё состояние в «Капитале». Посмотрим, кто богаче?'),
+    skin: d => { S.skin = S.skin === d.id ? '' : d.id; fx('tap'); },
+    stars: d => { paying = true; const end = () => { paying = false; render(); }; Net.buy(d.id, r => { if (r) S.skin = d.id; end(); toast(r ? 'Спасибо! Оформление уже на главной' : r === null ? 'Оплата прошла, оформление появится через минуту' : 'Покупка отменена', r ? 'money' : 'no'); }).catch(() => { end(); toast('Не получилось открыть оплату, попробуйте позже', 'no'); }); },
     craft: d => CU.run(d), level: d => ok(E.levelUp(S, d.id), E.by[d.id].n + ': ' + (S.biz[d.id].lv > 1 ? 'теперь весь мир' : 'теперь вся страна')), merge: d => ok(E.merge(S, D.LINKS[d.id]), 'Теперь это одна компания'),
     solve: d => { const c0 = E.caseOf(S, d.id), r = E.solve(S, d.id, +d.v); if (r) { done = { id: d.id, c0, r, name: c0.o[d.v][0] }; fx(r.luck === false ? 'no' : 'buy'); } }, dir: d => ok(1, E.setDir(S, d.id) ? 'Директор принят' : 'Директор уволен'), help: d => { if (E.help(S, d.id)) fx('tap'); },
     bizsell: d => ask(d.id, () => { toast('Продано за ' + money(E.sellBiz(S, d.id)), 'money'); close(); }),

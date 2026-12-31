@@ -66,7 +66,7 @@ const LifeUI = h => {
   function mood() { const s = S(), b = F.boost(s) - 1; return card('', `<div class="row sb"><span class="dim">Настроение</span><b>${moodWord(s.mood)}, ${loc(s.mood, 0)} из 100</b></div>${bar(s.mood / 100, 'var(--good)')}${p(`От него зависит работа: сейчас бизнесы получают ${pct(b, 1)} к выручке. Без отдыха настроение плавно вернётся к ${loc(F.moodBase(s), 0)}.`)}`); }
   function life() {
     const s = S(), l = s.love, own = Object.keys(s.clubs).length;
-    return top('Жизнь') + mood() + card('На что потратить', list([['fun', 'fun', 'Отдых', 'Кино, острова, орбита', ''], ['fam', 'family', 'Семья', 'Отношения, дом, дети', l ? l.n : 'Вы одни'], ['sport', 'sport', 'Спорт', 'Матчи и свои клубы', own ? `Клубов: ${own}` : ''], ['cas', 'casino', 'Казино', 'Рулетка, автомат, блэкджек', ''], ['shop', 'shop', 'Вещи', 'Часы, машины, яхты', E.statusRow(s)[1]]].map(([id, c, t, d, r]) => row(dot(c), t, d, r, '', act('go', { id }))).join('')));
+    return top('Жизнь') + mood() + card('На что потратить', list([['fun', 'fun', 'Отдых', 'Кино, острова, орбита', ''], ['fam', 'family', 'Семья', 'Отношения, дом, дети', l ? l.n : 'Вы одни'], ['sport', 'sport', 'Спорт', 'Матчи и свои клубы', own ? `Клубов: ${own}` : ''], ...(CONFIG.casino ? [['cas', 'casino', 'Казино', 'Рулетка, автомат, блэкджек', '']] : []), ['shop', 'shop', 'Вещи', 'Часы, машины, яхты', E.statusRow(s)[1]]].map(([id, c, t, d, r]) => row(dot(c), t, d, r, '', act('go', { id }))).join('')));
   }
 
   const T = {

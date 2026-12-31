@@ -1,0 +1,12 @@
+{
+  "name": "kapital",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  // Одна база на всю игру: SQLite внутри Durable Object. Отдельно ничего создавать не нужно.
+  "durable_objects": { "bindings": [{ "name": "GAME", "class_name": "Game" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Game"] }],
+  // Секреты BOT_TOKEN и ADMIN_KEY задаются в панели Cloudflare, в коде их быть не должно.
+  "keep_vars": true,
+  "vars": { "GAME_URL": "https://yakovkozarez.github.io/investment_game/", "SHOP": "off" },
+  "observability": { "enabled": true }
+}

@@ -28,7 +28,7 @@ const Save = (() => {
   async function connect(first, onMoved) {
     moved = onMoved;
     try {
-      cloud = await TG.ready ? TG.store() : await claudeCloud(changed); if (!cloud) throw 0;
+      cloud = await TG.ready ? Net.wrap(TG.store()) : await claudeCloud(changed); if (!cloud) throw 0;
       const d = await cloud.read(); lastCloud = d?.saved || 0; if (d && !parse(d.json)) throw 0; ready = true; state = 'ok'; first(d && parse(d.json));
     } catch { state = 'none'; first(null); }
   }

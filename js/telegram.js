@@ -25,5 +25,6 @@ const TG = (() => {
       async read() { const m = await meta(); if (!m) return null; slot = m.slot; const keys = Array.from({ length: m.n }, (_, i) => m.slot + i), v = await call('getItems', keys), json = keys.map(k => v[k]).join(''); if (json.length !== m.len) throw Error('torn'); return { json, saved: m.saved, dev: m.dev }; },
       async write({ json, saved, dev }) { const to = slot === 'a' ? 'b' : 'a', n = Math.ceil(json.length / SIZE); for (let i = 0; i < n; i++) await call('setItem', to + i, json.slice(i * SIZE, (i + 1) * SIZE)); await call('setItem', 'meta', JSON.stringify({ slot: to, n, len: json.length, saved, dev })); slot = to; } };
   };
-  return { inside, ready, buzz, showBack, store };
+  const init = () => app?.initData || '', share = (url, text) => app.openTelegramLink('https://t.me/share/url?' + new URLSearchParams({ url, text }).toString().replaceAll('+', '%20')), invoice = (url, f) => app.openInvoice(url, st => f(st === 'paid'));
+  return { inside, ready, buzz, showBack, store, init, share, invoice };
 })();
