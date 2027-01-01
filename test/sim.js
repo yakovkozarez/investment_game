@@ -4,7 +4,7 @@ const H = +process.argv[2] || 40, taps = +process.argv[3] || 1.5;
 for (let sec = 0; sec < H * 3600; sec++) {
   E.tick(s, .1); if (sec < 3600 * 2) for (let i = 0; i < taps; i++) if (Math.random() < taps / Math.ceil(taps)) E.work(s);
   for (const id in s.biz) if (s.biz[id].cs) for (const k of [2, 1, 0]) if (E.caseOf(s, id)?.o[k] && E.solve(s, id, k)) break;
-  for (const g of E.openGoals(s)) E.claim(s, g.id);
+  for (const g of E.openGoals(s)) E.claim(s, g.id); if (sec % 30 === 0) for (const id of [...Object.keys(s.biz), 'rent']) E.collect(s, id); if (s.vip) E.takeVip(s);
   if (s.flip && !s.hold && s.flip.ask < (s.flip.lo + s.flip.hi) / 2 * .97) E.takeFlip(s); else if (s.flip && !s.hold) E.dropFlip(s);
   if (sec % 5 === 0) {
     const o = []; for (const c of D.BIZ) {

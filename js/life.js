@@ -58,7 +58,7 @@ const Life = (() => {
   // ---------- спорт ----------
   const club = id => find(L.CLUBS, id);
   const clubValue = (s, id) => s.clubs[id].inv * .8 * Math.min(1.6, s.clubs[id].fans ** .35);
-  function clubFlow(s, id) { const c = club(id), k = s.clubs[id], b = c.price / 520; return { in: b * k.fans * (1 + (k.stad - 1) * .25), out: b * .62 * (k.str / 50) }; }
+  function clubFlow(s, id) { const c = club(id), k = s.clubs[id], b = c.price / 800; return { in: b * k.fans * (1 + (k.stad - 1) * .25), out: b * .62 * (k.str / 50) }; }
   const strCost = (s, id) => club(id).price * .05 * (1 + Math.max(0, s.clubs[id].str - 50) / 25), stadCost = (s, id) => club(id).price * .35 * s.clubs[id].stad;
   function clubBuy(s, id) { const c = club(id); if (s.clubs[id] || !invest(s, c.price, 'Клуб «' + c.n + '»', 'sport')) return false; s.clubs[id] = { str: 50, opp: 50, fans: 1, stad: 1, pts: 0, g: 0, w: 0, cups: 0, inv: c.price, next: s.day + MATCH, foe: pick(L.RIVALS), last: null }; return true; }
   function clubUp(s, id, k) { const c = s.clubs[id], q = k === 'str' ? strCost(s, id) : stadCost(s, id); if ((k === 'stad' && c.stad >= 6) || (k === 'str' && c.str >= 99) || !invest(s, q, (k === 'str' ? 'Новые игроки: ' : 'Стадион: ') + club(id).n, 'sport')) return false; if (k === 'str') c.str = Math.min(99, c.str + 4); else c.stad++; c.inv += q * (k === 'str' ? .5 : 1); return true; }

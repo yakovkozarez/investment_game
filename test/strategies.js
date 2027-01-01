@@ -16,7 +16,7 @@ const S = {
 };
 const med = a => a.sort((x, y) => x - y)[a.length >> 1];
 for (const start of [1e5, 1e8, 1e11]) { console.log(`\nстарт $${start.toExponential(0)}, ${H} ч игры, во сколько раз вырос капитал (медиана, худший, лучший)`);
-  for (const [n, f] of Object.entries(S)) { const r = []; for (let k = 0; k < RUNS; k++) { const s = E.newGame(); s.cash = start; s.offers = []; for (let i = 0; i < STEPS; i++) { f(s, i); E.tick(s, DT, true); } r.push(E.netWorth(s) / start); } const m = med(r); console.log(n.padEnd(34), [m, r[0], r.at(-1)].map(v => v.toFixed(2).padStart(10)).join('')); } }
+  for (const [n, f] of Object.entries(S)) { const r = []; for (let k = 0; k < RUNS; k++) { const s = E.newGame(); s.cash = start; s.offers = []; for (let i = 0; i < STEPS; i++) { f(s, i); E.tick(s, DT, true); for (const id of [...Object.keys(s.biz), 'rent']) E.collect(s, id); } r.push(E.netWorth(s) / start); } const m = med(r); console.log(n.padEnd(34), [m, r[0], r.at(-1)].map(v => v.toFixed(2).padStart(10)).join('')); } }
 // Цены и команда: есть ли в бизнесе выбор или один ответ всегда лучший
 console.log('\nприбыль кофейни в день: цены × уровень команды, спад / подъём');
 for (const macro of [.8, 1.2]) for (const pr of ['low', 'mid', 'high']) console.log(macro, pr.padEnd(5), [1, 2, 3, 4, 5].map(t => { const s = E.newGame(); s.macro = macro; s.biz.coffee = { n: 10, team: t, price: pr, ups: [], ad: 0, inv: 0 }; s.biz.coffee.rating = E.targetRate(s.biz.coffee); return E.bizFlow(s, 'coffee').profit.toFixed(0).padStart(6); }).join(''));

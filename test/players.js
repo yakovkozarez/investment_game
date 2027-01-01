@@ -25,13 +25,15 @@ const STYLE = {
   // Инвестор: только акции и дома
   investor: (s, t) => { if (t < 1500) { E.work(s); flips(s); } if (t % 30) return; for (const c of D.STOCKS) { const g = s.st[c.id].an * c.p / E.price(s, c.id) - 1; if (g < -.04) E.sellAsset(s, c.id, 1); else if (g > .08) E.buyAsset(s, c.id, s.cash * .3); } for (const o of s.offers) if (o.ask < E.propValue(s, o) && o.ask < s.cash * .7) E.buyProp(s, o.id); for (const p of s.props) if (p.c < .8 && !p.fix && E.fixCost(s, p) < s.cash * .5) E.fixProp(s, p.id); },
 };
+const take = s => { for (const id of [...Object.keys(s.biz), 'rent']) if (E.tillOf(s, id) > E.tillCap(s, id) * .3) E.collect(s, id); if (s.vip) E.takeVip(s); }, EACH = { newbie: 45, boss: 20, lazy: 60, debt: 20, absent: 600, investor: 60, idle: 1e9 }, TAPS = { newbie: .6, boss: 1.5, debt: 1.5 };
+STYLE.idle = (s, t) => { if (t < 1800) STYLE.boss(s, t); };
 let m = 0, last = 0, act = 0, gaps = [], src = {}, day0 = 0, real = 0, late = 0, broke = 0; const marks = [1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12], line = [];
 for (let t = 0; t < hours * 3600; t++) {
-  for (const x of E.tick(s, .1)) if (x.k === 'late') late++; real++; const c0 = s.cash; STYLE[style](s, t);
+  for (const x of E.tick(s, .1)) if (x.k === 'late') late++; real++; STYLE[style](s, t); if ((t + 1) % EACH[style] === 0 || (style === 'idle' && t < 1800 && t % 20 === 0) || (ses && t % 600 === 1)) take(s); for (let k = TAPS[style] || 0; k > 0 && t > 300; k--) if (Math.random() < k) E.work(s);
   if (E.broke(s)) { broke++; E.bankrupt(s); }
   for (const g of E.openGoals(s)) if (E.claim(s, g.id)) { gaps.push([(t - last) / 60, g.t]); last = t; }
   const n = E.netWorth(s); while (n >= marks[m]) { line.push(marks[m].toExponential(0).replace('+', '') + ':' + (t / 60).toFixed(0) + 'м' + (ses ? '/' + (real / 86400).toFixed(1) + 'д' : '')); m++; }
   if (ses && t % 600 === 599) { s.saved = 0; E.catchUp(s, 3 * 3600e3); real += 3 * 3600; }
 }
 const p = E.parts(s), f = E.flows(s); gaps.sort((a, b) => b[0] - a[0]);
-console.log((style + (ses ? ' сессии' : '')).padEnd(16), line.join(' '), `| итог ${E.netWorth(s).toExponential(1)}, целей ${s.goals.length}, долг ${s.loan.toExponential(1)}, штрафов ${late}, банкротств ${broke}\n   ждёт целей: ${E.openGoals(s).map(g => g.t).join('; ')}\n   самые долгие паузы: ${gaps.slice(0, 3).map(g => g[0].toFixed(0) + 'м до «' + g[1] + '»').join(', ')}\n   ${Object.entries(s.biz).map(([k, b]) => k + b.n + '★'.repeat(b.lv || 0) + ' ' + (E.bizFlow(s, k).profit / Math.max(1, f.biz) * 100).toFixed(0) + '%').join(' ')}`);
+console.log((style + (ses ? ' сессии' : '')).padEnd(16), line.join(' '), `| итог ${E.netWorth(s).toExponential(1)}, целей ${s.goals.length}, долг ${s.loan.toExponential(1)}, штрафов ${late}, банкротств ${broke}\n   ждёт целей: ${E.openGoals(s).map(g => g.t).join('; ')}\n   самые долгие паузы: ${gaps.slice(0, 3).map(g => g[0].toFixed(0) + 'м до «' + g[1] + '»').join(', ')}\n   ${Object.entries(s.biz).map(([k, b]) => k + b.n + '★'.repeat(b.lv || 0) + ' ' + (E.bizFlow(s, k).profit / Math.max(1, E.power(s)) * 100).toFixed(0) + '%').join(' ')}`);

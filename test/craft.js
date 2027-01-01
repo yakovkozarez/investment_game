@@ -23,7 +23,7 @@ if (require.main === module) {
   for (const c of D.BIZ) { const out = []; let acts = 0;
     for (const mode of ['none', 'rand', 'dir', 'smart']) { let sum = 0; for (let q = 0; q < RUNS; q++) {
       const s = E.newGame(); s.cash = c.cost * 1000; s.offers = []; E.openBiz(s, c.id); E.growBiz(s, c.id, 19); const b = s.biz[c.id]; b.ramp = 1; b.dir = mode === 'dir'; s.caseAt = 1e9; let base = 0, was = s.cash, inv = b.inv;
-      for (let i = 0; i < DAYS * 2; i++) { E.tick(s, .5, true); base += C.u(s, c.id) * .5 * (b.dir ? 1 / (1 - E.DIR) : 1); if (mode === 'smart' && i % 4 === 0) smart[c.id](s, C.W(s, c.id)); if (mode === 'rand' && i % 30 === 0) rand[c.id](s, C.W(s, c.id)); }
+      for (let i = 0; i < DAYS * 2; i++) { E.tick(s, .5, true); base += C.u(s, c.id) * .5 * (b.dir ? 1 / (1 - E.DIR) : 1); E.collect(s, c.id); if (mode === 'smart' && i % 4 === 0) smart[c.id](s, C.W(s, c.id)); if (mode === 'rand' && i % 30 === 0) rand[c.id](s, C.W(s, c.id)); }
       sum += (s.cash - was) / base; if (mode === 'smart') acts += (s.stats.craft || 0) / DAYS * 60; } out.push(sum / RUNS); }
     console.log(c.id.padEnd(9), out.map(v => v.toFixed(2).padStart(13)).join(''), (acts / RUNS).toFixed(1).padStart(12)); }
 }

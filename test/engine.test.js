@@ -13,7 +13,7 @@ t('недоступное не покупается', () => { const s = rich(10)
 t('кредит не больше лимита и не раскручивается', () => { const s = rich(1e5); for (let i = 0; i < 30; i++) E.borrow(s, 1e9); A.ok(s.loan <= E.loanLimit(s) + 1 && s.loan < 61000); });
 t('офлайн-доход начисляется и ограничен 12 часами', () => {
   const s = rich(1e7); E.openBiz(s, 'coffee'); E.growBiz(s, 'coffee', 9); const c = s.cash; s.saved = 0;
-  const t0 = Date.now(), r = E.catchUp(s, 1e12); A.equal(r.sec, 43200); A.ok(s.cash > c); console.log('12 ч офлайн считаются', Date.now() - t0, 'мс');
+  const t0 = Date.now(), r = E.catchUp(s, 1e12); A.equal(r.sec, 43200); A.ok(E.tills(s) > 0 && r.till > 0); console.log('12 ч офлайн считаются', Date.now() - t0, 'мс');
 });
 t('мир не ломается за 60 000 дней', () => {
   const s = rich(1e12); for (const b of D.BIZ) E.openBiz(s, b.id); for (const c of D.STOCKS) E.buyAsset(s, c.id, 1e10);
